@@ -61,6 +61,9 @@ public sealed class T3SessionsTests
         """;
 
     [Theory]
+    [InlineData("queued", "", "busy", false)]
+    [InlineData("preparing", "", "busy", false)]
+    [InlineData("starting", "", "busy", false)]
     [InlineData("running", "", "busy", true)]
     [InlineData("running", ""","waitingForInput":false""", "busy", false)]
     [InlineData("running", ""","waitingForInput":true""", "waiting", false)]
@@ -124,6 +127,25 @@ public sealed class T3SessionsTests
         Assert.True(T3Sessions.HasPendingRequest("""{"thread":{"threadId":"id","pendingRequestCount":1},"messages":[]}""", "id"));
         Assert.False(T3Sessions.HasPendingRequest("""{"thread":{"threadId":"id","pendingRequestCount":0}}""", "id"));
         Assert.Throws<JsonException>(() => T3Sessions.HasPendingRequest("""{"thread":{"threadId":"other","pendingRequestCount":1}}""", "id"));
+    }
+
+    [Fact]
+    public async Task AllProjectsFallbackPollsByIdWithoutNeedingASavedFolder()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"projects":[{"id":"scratch","title":"No project","archivedAt":null,"deletedAt":null},
+                         {"id":"old","title":"Old","archivedAt":"2026-12-11T00:00:00Z"},
+                         {"id":"gone","title":"Gone","deletedAt":"2026-12-11T00:00:00Z"},
+                         {"id":"--help","title":"Invalid"}]}
+            """);
+        var project = Assert.Single(T3LiveShell.ParseProjects(doc.RootElement));
+        var monitor = new T3Sessions(new ConfigStore("unused.json"), NullLogger<T3Sessions>.Instance);
+        var poll = await monitor.PollProjectAsync(project, false, null, args =>
+        {
+            Assert.Equal(["thread", "list", "--json", "--project", "scratch"], args);
+            return Task.FromResult("[" + Thread("id", "completed") + "]");
+        }, default);
+        Assert.Equal("No project", Assert.Single(poll.Rows).Project);
     }
 
     [Fact]

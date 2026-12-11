@@ -17,8 +17,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     private static readonly string T3Home = Environment.GetEnvironmentVariable("T3CODE_HOME") is { } home && Path.IsPathFullyQualified(home)
         ? home : Path.Combine(UserHome, ".t3");
     private static readonly string RuntimeFile = Path.Combine(T3Home, "userdata", "server-runtime.json");
-    private sealed record Published(int ServerPid, string[] Folders, IReadOnlyList<AgentSession> Rows);
-    private sealed record LiveServer(int Pid, Uri Origin, string? Version);
+    private sealed record Published(int ServerPid, string[] Folders, IReadOnlyList<AgentSession> Rows, bool AllProjects = false);
+    private sealed record LiveServer(int Pid, Uri Origin);
     private sealed record LiveWatch(int Pid, string[] Folders, bool AllProjects, T3LiveShell Shell,
         CancellationTokenSource Stop, Task Run, long Started);
     internal sealed record Poll(IReadOnlyList<AgentSession> Rows, long Next, int Backoff);
@@ -26,7 +26,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     private volatile LiveWatch? _live;
     internal event Action? Changed;
 
-    internal sealed record Project(string Folder, string Name)
+    internal sealed record Project(string Selector, string Name)
     {
         internal static Project? Parse(string entry)
         {
@@ -55,7 +55,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
             && live.Folders.SequenceEqual(cfg.T3.ProjectFolders))
             return (live.Pid, ShareTitles(rows, cfg.T3.ShareSessionTitles));
         var published = _published;
-        if (published.Rows.Count == 0 || !published.Folders.SequenceEqual(cfg.T3.ProjectFolders)) return (0, []);
+        if (published.Rows.Count == 0 || published.AllProjects != cfg.T3.AllProjects
+            || !published.Folders.SequenceEqual(cfg.T3.ProjectFolders)) return (0, []);
         return (published.ServerPid, ShareTitles(published.Rows, cfg.T3.ShareSessionTitles));
     }
 
@@ -99,13 +100,19 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 }
 
                 var now = Environment.TickCount64;
-                if (_live is { Run.IsCompleted: true })
+                if (_live is { Run.IsCompleted: true } finished)
                 {
+                    if (finished.Shell.FallbackProjects is { Length: > 0 } discovered && !projects.SequenceEqual(discovered))
+                    {
+                        projects = discovered;
+                        polls.Clear();
+                        pending.Clear();
+                    }
                     await StopLiveAsync();
                     retryLiveAt = hadLiveRows ? now : now + 30_000;
                     hadLiveRows = false;
                 }
-                if (_live is null && server?.Version == T3LiveShell.SupportedVersion && now >= retryLiveAt)
+                if (_live is null && server is not null && now >= retryLiveAt)
                 {
                     var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     var shell = new T3LiveShell(folders, allProjects, titles, NotifyChanged);
@@ -157,7 +164,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                     }
                     if (updated)
                     {
-                        _published = new(pid, folders, polls.Values.SelectMany(p => p.Rows).DistinctBy(s => s.Id).ToArray());
+                        _published = new(pid, folders, polls.Values.SelectMany(p => p.Rows).DistinctBy(s => s.Id).ToArray(), allProjects);
                         NotifyChanged();
                     }
                 }
@@ -189,7 +196,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         List<ThreadRow> parsed;
         try
         {
-            parsed = ParseList(await run(["thread", "list", "--json", "--project", project.Folder]), project.Name, titles);
+            parsed = ParseList(await run(["thread", "list", "--json", "--project", project.Selector]), project.Name, titles);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -256,7 +263,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 var waiting = Flag(thread, "waitingForInput");
                 var state = waiting == true ? "waiting" : status switch
                 {
-                    "running" or "waiting" => "busy",
+                    "preparing" or "queued" or "starting" or "running" or "waiting" => "busy",
                     "completed" => "completed",
                     "interrupted" or "cancelled" => "stopped",
                     "failed" => "failed",
@@ -322,7 +329,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 || pid.ValueKind != JsonValueKind.Number || !pid.TryGetInt32(out var id) || id <= 0
                 || !Uri.TryCreate(ReadString(root, "origin"), UriKind.Absolute, out var uri) || !uri.IsLoopback
                 || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0) return null;
-            return alive(id) ? new(id, uri, ReadString(root, "serverVersion")) : null;
+            return alive(id) ? new(id, uri) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {

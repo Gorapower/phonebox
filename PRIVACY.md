@@ -231,8 +231,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   memory with that list; they are never sent to the phone, written to disk or logged. Clearing the address stops the
   polling and the stream.
 - **T3 Code threads (off by default):** with **Watch T3 Code threads** on and an AI sessions widget on an enabled page,
-  the agent reads the local T3 Code server's runtime file and uses the installed `t3` CLI over loopback. It lists only
-  the project folders entered in Settings and may check running threads for a pending request with zero messages requested.
+  the agent uses the installed `t3` CLI to request read-only access to the local sidebar over loopback. If the stream
+  fails, it polls the CLI for the configured folders or, with **Include all local T3 sidebar projects** on, for the
+  server's local project list. It may check running threads for a pending request with zero messages requested.
   The phone gets thread IDs, project names, models, timestamps and statuses. Titles reach the phone only while **Show T3 Code
   thread titles** is on. Project paths, messages, questions and approval contents stay on the computer.
 - **OpenCode sessions (off by default):** with Settings › General › "Show OpenCode sessions" on, the agent asks

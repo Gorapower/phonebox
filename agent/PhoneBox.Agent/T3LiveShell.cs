@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace PhoneBox.Agent;
 
-/// <summary>The read-only sidebar stream on the T3 nightly whose wire format we have verified.</summary>
+/// <summary>The read-only sidebar stream. The snapshot schema determines compatibility.</summary>
 internal sealed class T3LiveShell(string[] folders, bool allProjects, bool titles, Action changed)
 {
     private readonly T3ShellProjection _projection = new(folders, allProjects, titles);
@@ -12,7 +12,7 @@ internal sealed class T3LiveShell(string[] folders, bool allProjects, bool title
     private volatile AgentSession[]? _rows;
     private long _wakeAt = long.MaxValue;
     internal AgentSession[]? Rows => _rows;
-    internal const string SupportedVersion = "0.1.14-nightly.20261201.5564";
+    internal T3Sessions.Project[]? FallbackProjects { get; private set; }
     private const int MaxMessageBytes = 16 * 1024 * 1024;
 
     internal async Task RunAsync(Uri origin, Func<string[], CancellationToken, Task<string>> cli,
@@ -28,7 +28,8 @@ internal sealed class T3LiveShell(string[] folders, bool allProjects, bool title
             or JsonException or IOException or InvalidDataException or InvalidOperationException or KeyNotFoundException
             or ArgumentException or TimeoutException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            log.LogDebug("T3 Code live shell: {Kind}", ex.GetType().Name);
+            log.LogWarning("T3 Code live shell unavailable ({Kind}). Polling {Source} with the CLI.",
+                ex.GetType().Name, FallbackProjects is { Length: > 0 } ? "local projects" : "configured folders");
         }
         finally
         {
@@ -50,7 +51,7 @@ internal sealed class T3LiveShell(string[] folders, bool allProjects, bool title
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(renewal.Token);
         startup.CancelAfter(TimeSpan.FromSeconds(8));
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false };
-        using var http = new HttpClient(handler, disposeHandler: false);
+        using var http = new HttpClient(handler, disposeHandler: false) { MaxResponseContentBufferSize = MaxMessageBytes };
         using var socket = new ClientWebSocket();
         try
         {
@@ -60,8 +61,8 @@ internal sealed class T3LiveShell(string[] folders, bool allProjects, bool title
                 "--ttl", "15m", "--label", "PhoneBox live sessions", "--token-only"], startup.Token)).Trim();
             if (token.Length == 0 || token.Any(char.IsWhiteSpace)) throw new InvalidDataException();
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/api/auth/websocket-ticket"));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Headers.Add("x-t3-orchestration-protocol", "2");
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            http.DefaultRequestHeaders.Add("x-t3-orchestration-protocol", "2");
             using var response = await http.SendAsync(request, startup.Token);
             response.EnsureSuccessStatusCode();
             using var ticket = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(startup.Token));
@@ -121,7 +122,24 @@ internal sealed class T3LiveShell(string[] folders, bool allProjects, bool title
             }
         }
         catch (OperationCanceledException) when (renewal.IsCancellationRequested && !ct.IsCancellationRequested) { }
+        catch when (allProjects && !ct.IsCancellationRequested && http.DefaultRequestHeaders.Authorization is not null)
+        {
+            // The CLI takes one project at a time. The saved folders can omit new projects and "No project".
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            using var projects = JsonDocument.Parse(await http.GetByteArrayAsync(new Uri(origin, "/api/projects"), timeout.Token));
+            FallbackProjects = ParseProjects(projects.RootElement);
+            throw;
+        }
     }
+
+    internal static T3Sessions.Project[] ParseProjects(JsonElement root) =>
+        root.GetProperty("projects").EnumerateArray()
+            .Where(p => (!p.TryGetProperty("archivedAt", out var archived) || archived.ValueKind == JsonValueKind.Null)
+                && (!p.TryGetProperty("deletedAt", out var deleted) || deleted.ValueKind == JsonValueKind.Null))
+            .Select(p => new T3Sessions.Project(p.GetProperty("id").GetString() ?? "", p.GetProperty("title").GetString() ?? ""))
+            .Where(p => p.Selector.Length > 0 && !p.Selector.StartsWith('-') && !p.Selector.Any(char.IsControl))
+            .DistinctBy(p => p.Selector).ToArray();
 
     internal void WakeSnoozed(long now)
     {
