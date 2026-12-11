@@ -138,8 +138,7 @@ internal sealed class T3LinkedSessions(int pid, bool titles, Action changed, ILo
                     : await CallAsync("t3_thread_list", new { environmentId, cursor, limit = 100,
                         allProjects = true, settled = false, snoozed = false, includeSubagents = false }, ct);
                 yield return page;
-                var next = page.GetProperty("nextCursor");
-                if (next.ValueKind == JsonValueKind.Null) yield break;
+                if (!page.TryGetProperty("nextCursor", out var next) || next.ValueKind == JsonValueKind.Null) yield break;
                 if (!next.TryGetInt32(out var offset) || offset <= cursor) throw new InvalidDataException();
                 cursor = offset;
             }

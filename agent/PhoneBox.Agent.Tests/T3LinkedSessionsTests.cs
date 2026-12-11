@@ -41,7 +41,7 @@ public sealed class T3LinkedSessionsTests
                     new { environmentId = "old", status = "expired" }, new { environmentId = "b", status = "reachable" } } });
             Assert.Contains(args.GetProperty("environmentId").GetString(), new[] { "a", "b" });
             if (name == "t3_project_list")
-                return Result(new { projects = new[] { new { id = "p", title = "Example" } }, nextCursor = (int?)null });
+                return Result(new { projects = new[] { new { id = "p", title = "Example" } } });
             Assert.Equal("t3_thread_list", name);
             Assert.True(args.GetProperty("allProjects").GetBoolean());
             foreach (var key in new[] { "settled", "snoozed", "includeSubagents" }) Assert.False(args.GetProperty(key).GetBoolean());

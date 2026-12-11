@@ -187,16 +187,20 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 await Task.Delay(1000, ct);
             }
         }
-        finally { await StopLinkedAsync(); await StopLiveAsync(); }
+        finally
+        {
+            try { await StopLinkedAsync(); }
+            finally { await StopLiveAsync(); }
+        }
 
         async Task StopLinkedAsync()
         {
             _linked = null;
-            if (linkStop is null) return;
-            await linkStop.CancelAsync();
-            await linkRun!;
-            linkStop.Dispose();
+            using var stop = linkStop;
             linkStop = null;
+            if (stop is null) return;
+            await stop.CancelAsync();
+            await linkRun!;
         }
 
         async Task StopLiveAsync()
