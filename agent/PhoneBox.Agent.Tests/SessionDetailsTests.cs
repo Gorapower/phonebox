@@ -21,6 +21,19 @@ public sealed class SessionDetailsTests : IDisposable
         JsonSerializer.Serialize(new { type, timestamp = at ?? DateTimeOffset.UtcNow, payload }) + "\n";
 
     [Fact]
+    public async Task ClosedT3RolloutStaysIdentifiableWithoutAWriter()
+    {
+        var file = Rollout();
+        File.WriteAllText(file, Line("session_meta", new { cwd = "/work/project", originator = "T3 Code" }));
+        var standalone = Rollout(1);
+        File.Move(standalone, Path.Combine(Path.GetDirectoryName(standalone)!, "rollout-standalone.jsonl"));
+        var sessions = _monitor.ReadCodex(_root).ToArray();
+        Assert.Equal(2, sessions.Length);
+        var hidden = await T3ProviderSessions.FindAsync(sessions, 0, NullLogger.Instance, default);
+        Assert.Equal("codex:" + Path.GetFileName(file), Assert.Single(hidden));
+    }
+
+    [Fact]
     public void ResumedSessionIsFoundInAnOldDirectory()
     {
         var file = Rollout(40);

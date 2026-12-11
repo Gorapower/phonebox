@@ -7,12 +7,13 @@ public sealed class T3SessionsTests
 {
     [Theory]
     [InlineData("{}", false, false)]
-    [InlineData("""{"t3":{"sessions":"true","shareSessionTitles":{"enabled":true}}}""", false, false)]
-    [InlineData("""{"t3":{"sessions":true,"shareSessionTitles":true,"projectFolders":["private-folder"]}}""", true, true)]
+    [InlineData("""{"t3":{"sessions":"true","linkedEnvironments":"true","shareSessionTitles":{"enabled":true}}}""", false, false)]
+    [InlineData("""{"t3":{"sessions":true,"linkedEnvironments":true,"shareSessionTitles":true,"projectFolders":["private-folder"]}}""", true, true)]
     public void OnlyLiteralOptInValuesEnableReadingAndSharing(string json, bool watch, bool titles)
     {
         var config = JsonSerializer.Deserialize<AgentConfig>(json, ConfigStore.ReadOpts)!;
         Assert.Equal(watch, config.T3.Sessions);
+        Assert.Equal(watch, config.T3.LinkedEnvironments);
         Assert.Equal(titles, config.T3.ShareSessionTitles);
         Assert.DoesNotContain("t3", JsonSerializer.SerializeToElement(config.ToPublic(), ConfigStore.WriteOpts)
             .EnumerateObject().Select(p => p.Name));

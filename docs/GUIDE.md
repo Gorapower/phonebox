@@ -777,7 +777,9 @@ as it is.
 To see T3 Code threads in **AI sessions**, turn on **Settings › General › Watch T3 Code threads** and enter absolute
 project folder paths, one per line. Use `Project name | /path/to/folder` to choose the name shown for a folder. To include
 the entire local sidebar, including **No project**, turn on **Include all local T3 sidebar projects**.
-Turn on **Show T3 Code thread titles** to share the titles too.
+**Include projects on linked T3 computers** also lists threads from all reachable computers already linked in T3.
+PhoneBox asks the local T3 server for those threads about every three seconds and refreshes the computer and project
+lists once a minute. Turn on **Show T3 Code thread titles** to share the titles too.
 
 PhoneBox reads the local T3 Code sidebar using schema 2 and a short-lived `orchestration:read` session.
 If the stream is unavailable or incompatible, PhoneBox polls the CLI about every ten seconds and keeps up to 50 recent
@@ -790,7 +792,8 @@ runs count as **Finished**. Settled, snoozed, archived and nested rows stay out 
 standalone sessions from other tools to the same totals.
 
 While the T3 source is active, PhoneBox hides Claude Code rows whose process descends from the live T3 Code server.
-On Unix systems with `lsof`, it applies the same rule to Codex rows when the process has the rollout file open for writing.
+It also hides Codex rollouts marked as originating from T3 Code, even after the writer exits. On Unix systems with
+`lsof`, it also checks which rollouts a T3 process has open for writing.
 
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
 Turn on **Ask on the phone** in the WorkBuddy section. Enable **Allow WorkBuddy approvals on the phone**

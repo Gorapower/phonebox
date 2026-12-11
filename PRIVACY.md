@@ -234,7 +234,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   the agent uses the installed `t3` CLI to request read-only access to the local sidebar over loopback. If the stream
   fails, it polls the CLI for the configured folders or, with **Include all local T3 sidebar projects** on, for the
   server's local project list. It may check running threads for a pending request with zero messages requested.
-  The phone gets thread IDs, project names, models, timestamps and statuses. Titles reach the phone only while **Show T3 Code
+  **Include projects on linked T3 computers** is off by default. When enabled, PhoneBox asks the local T3 MCP server
+  for project and thread lists using an additional short-lived read-only session. T3 contacts its existing linked
+  computers over their configured routes. PhoneBox connects only to loopback.
+  The phone gets thread IDs (including the environment ID for linked threads), project names, models, timestamps and
+  statuses. Titles reach the phone only while **Show T3 Code
   thread titles** is on. Project paths, messages, questions and approval contents stay on the computer.
 - **OpenCode sessions (off by default):** with Settings › General › "Show OpenCode sessions" on, the agent asks
   OpenCode's own background service — the native one, and the one inside each running WSL distro — for its recent
