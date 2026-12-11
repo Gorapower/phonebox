@@ -51,7 +51,8 @@ public sealed class T3ShellProjectionTests
     public void AppliesRunTransitionsAndRemovalsWithoutClearingThreadsOnProjectEnrichment()
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
-        var projection = new T3ShellProjection([$"My label | {root}"], false, true);
+        var configured = OperatingSystem.IsWindows() ? root.ToUpperInvariant().Replace('\\', '/') : root;
+        var projection = new T3ShellProjection([$"My label | {configured}"], false, true);
         projection.Apply(Snapshot([Project("project", "Regular", root), Project("extra", "Elsewhere", root + "-other")],
             [Thread("probe", "project", "preparing"), Thread("excluded", "extra")]));
         Assert.Equal("busy", Assert.Single(projection.Rows(0).Rows).Status);

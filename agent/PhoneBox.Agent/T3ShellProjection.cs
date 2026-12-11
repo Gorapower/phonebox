@@ -13,8 +13,11 @@ internal sealed class T3ShellProjection(string[] folders, bool allProjects, bool
 
     private readonly Dictionary<string, Project> _projects = [];
     private readonly Dictionary<string, Thread> _threads = [];
+    private static readonly StringComparer FolderComparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, string> _selected = folders.Select(T3Sessions.Project.Parse)
-        .OfType<T3Sessions.Project>().DistinctBy(p => p.Folder).ToDictionary(p => p.Folder, p => p.Name);
+        .OfType<T3Sessions.Project>().DistinctBy(p => NormalizeFolder(p.Folder), FolderComparer)
+        .ToDictionary(p => NormalizeFolder(p.Folder), p => p.Name, FolderComparer);
     internal bool Ready { get; private set; }
 
     internal void Apply(JsonElement item)
@@ -121,8 +124,11 @@ internal sealed class T3ShellProjection(string[] folders, bool allProjects, bool
         var id = Required(project, "id");
         if (Str(project, "archivedAt") is not null) { _projects.Remove(id); return; }
         var root = Str(project, "workspaceRoot");
-        _projects[id] = new(Required(project, "title"), root is null ? null : Path.TrimEndingDirectorySeparator(root));
+        _projects[id] = new(Required(project, "title"), root is null ? null : NormalizeFolder(root));
     }
+
+    private static string NormalizeFolder(string path) =>
+        Path.TrimEndingDirectorySeparator(path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar));
 
     private void UpsertThread(JsonElement thread)
     {
