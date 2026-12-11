@@ -154,6 +154,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                                 {
                                     var current = config.Get();
                                     if (!Wanted(current) || !folders.SequenceEqual(current.T3.ProjectFolders)
+                                        || current.T3.AllProjects != allProjects
                                         || (titles && !current.T3.ShareSessionTitles) || _live?.Shell.Rows is not null
                                         || LiveServerPid(RuntimeFile, SessionMonitor.Alive) != pid)
                                         throw new OperationCanceledException();
