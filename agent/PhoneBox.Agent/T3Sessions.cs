@@ -8,18 +8,18 @@ namespace PhoneBox.Agent;
 /// <summary>Polls T3 Code separately so starting its CLI never delays the other sessions.</summary>
 public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : BackgroundService
 {
-    private const int IntervalMs = 15_000;
+    private const int IntervalMs = 10_000;
     private const int MaxBackoffMs = 120_000;
-    private const int ProbesPerProject = 2;
+    private const int ConcurrentCommands = 6;
     private const int HistoryPerProject = 50;
     private const int MaxOutput = 2 * 1024 * 1024;
     private static readonly string UserHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private static readonly string T3Home = Environment.GetEnvironmentVariable("T3CODE_HOME") is { } home && Path.IsPathFullyQualified(home)
         ? home : Path.Combine(UserHome, ".t3");
     private static readonly string RuntimeFile = Path.Combine(T3Home, "userdata", "server-runtime.json");
-    private sealed record Published(string[] Folders, IReadOnlyList<AgentSession> Rows);
-    internal sealed record Poll(IReadOnlyList<AgentSession> Rows, long Next, int Backoff, int ProbeOffset);
-    private volatile Published _published = new([], []);
+    private sealed record Published(int ServerPid, string[] Folders, IReadOnlyList<AgentSession> Rows);
+    internal sealed record Poll(IReadOnlyList<AgentSession> Rows, long Next, int Backoff);
+    private volatile Published _published = new(0, [], []);
 
     internal sealed record Project(string Folder, string Name)
     {
@@ -41,12 +41,12 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     internal static bool Wanted(AgentConfig cfg) => cfg.T3.Sessions && cfg.T3.ProjectFolders.Length != 0
         && cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "sessions");
 
-    internal IReadOnlyList<AgentSession> Snapshot()
+    internal (int ServerPid, IReadOnlyList<AgentSession> Rows) Snapshot()
     {
         var cfg = config.Get();
         var published = _published;
-        if (published.Rows.Count == 0 || !Wanted(cfg) || !published.Folders.SequenceEqual(cfg.T3.ProjectFolders)) return [];
-        return ShareTitles(published.Rows, cfg.T3.ShareSessionTitles);
+        if (published.Rows.Count == 0 || !Wanted(cfg) || !published.Folders.SequenceEqual(cfg.T3.ProjectFolders)) return (0, []);
+        return (published.ServerPid, ShareTitles(published.Rows, cfg.T3.ShareSessionTitles));
     }
 
     internal static IReadOnlyList<AgentSession> ShareTitles(IReadOnlyList<AgentSession> rows, bool share) =>
@@ -55,9 +55,12 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var polls = new Dictionary<Project, Poll>();
+        var pending = new Dictionary<Project, Task<Poll>>();
+        var slots = new SemaphoreSlim(ConcurrentCommands);
         var previousPid = 0;
         string[] previousFolders = [];
         var previousTitles = false;
+        Project[] projects = [];
         while (!ct.IsCancellationRequested)
         {
             var cfg = config.Get();
@@ -66,35 +69,46 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
             var pid = Wanted(cfg) ? LiveServerPid(RuntimeFile, SessionMonitor.Alive) : 0;
             if (pid != previousPid || !folders.SequenceEqual(previousFolders) || titles != previousTitles)
             {
-                _published = new([], []);
+                _published = new(0, [], []);
                 polls.Clear();
+                pending.Clear();
+                projects = folders.Select(Project.Parse).OfType<Project>().Distinct().ToArray();
                 (previousPid, previousFolders, previousTitles) = (pid, folders, titles);
             }
 
             if (pid != 0)
             {
                 var now = Environment.TickCount64;
-                var due = folders.Select(Project.Parse).OfType<Project>().Distinct()
-                    .Where(p => !polls.TryGetValue(p, out var poll) || poll.Next <= now)
-                    .Select(p => (Project: p, Previous: polls.GetValueOrDefault(p))).ToArray();
-                var results = new Poll[due.Length];
-                await Parallel.ForEachAsync(Enumerable.Range(0, due.Length),
-                    new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct }, async (i, token) =>
+                var updated = false;
+                // A slow project must not delay publishing or refreshing any other project.
+                foreach (var project in projects)
+                {
+                    if (pending.TryGetValue(project, out var task))
                     {
-                        var (project, previous) = due[i];
-                        results[i] = await PollProjectAsync(project, titles, previous, async args =>
+                        if (!task.IsCompleted) continue;
+                        polls[project] = await task;
+                        pending.Remove(project);
+                        updated = true;
+                    }
+                    var previous = polls.GetValueOrDefault(project);
+                    if (previous is null || previous.Next <= now)
+                        pending[project] = PollProjectAsync(project, titles, previous, async args =>
                         {
-                            var current = config.Get();
-                            if (!Wanted(current) || !folders.SequenceEqual(current.T3.ProjectFolders)
-                                || (titles && !current.T3.ShareSessionTitles)
-                                || LiveServerPid(RuntimeFile, SessionMonitor.Alive) != pid)
-                                throw new OperationCanceledException();
-                            return await RunCliAsync(args, token);
-                        }, token);
-                    });
-                for (var i = 0; i < due.Length; i++) polls[due[i].Project] = results[i];
-                if (due.Length != 0)
-                    _published = new(folders, polls.Values.SelectMany(p => p.Rows).DistinctBy(s => s.Id).ToArray());
+                            await slots.WaitAsync(ct);
+                            try
+                            {
+                                var current = config.Get();
+                                if (!Wanted(current) || !folders.SequenceEqual(current.T3.ProjectFolders)
+                                    || (titles && !current.T3.ShareSessionTitles)
+                                    || LiveServerPid(RuntimeFile, SessionMonitor.Alive) != pid)
+                                    throw new OperationCanceledException();
+                                return await RunCliAsync(args, ct);
+                            }
+                            finally { slots.Release(); }
+                        }, ct);
+                }
+                if (updated)
+                    _published = new(pid, folders, polls.Values.SelectMany(p => p.Rows).DistinctBy(s => s.Id).ToArray());
             }
 
             await Task.Delay(2000, ct);
@@ -105,44 +119,53 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         Func<string[], Task<string>> run, CancellationToken ct)
     {
         var started = Environment.TickCount64;
-        var offset = previous?.ProbeOffset ?? 0;
-        var delay = IntervalMs;
-        AgentSession[] rows = [];
+        List<ThreadRow> parsed;
         try
         {
-            var parsed = ParseList(await run(["thread", "list", "--json", "--project", project.Folder]), project.Name, titles);
-            var waiting = (previous?.Rows ?? []).Where(row => row.Status == "waiting").Select(row => (row.Id, row.Since)).ToHashSet();
-            rows = parsed.Select(thread => thread.Row).ToArray();
-            var candidates = Enumerable.Range(0, parsed.Count).Where(i => parsed[i].NeedsProbe).ToArray();
-            // Keep the last answer for an unchanged thread until its turn to be probed again.
-            foreach (var index in candidates)
-                if (waiting.Contains((rows[index].Id, rows[index].Since))) rows[index] = rows[index] with { Status = "waiting" };
-            for (var count = 0; count < Math.Min(ProbesPerProject, candidates.Length); count++)
-            {
-                var index = candidates[offset++ % candidates.Length];
-                var id = rows[index].Id["t3:".Length..];
-                var output = await run(["thread", "show", "--json", "--messages", "0", id]);
-                rows[index] = rows[index] with { Status = HasPendingRequest(output, id) ? "waiting" : "busy" };
-            }
+            parsed = ParseList(await run(["thread", "list", "--json", "--project", project.Folder]), project.Name, titles);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return new([], started + IntervalMs, IntervalMs, 0);
+            return new([], started + IntervalMs, IntervalMs);
         }
-        catch (Exception ex) when (ex is IOException or TimeoutException or JsonException or UnauthorizedAccessException
-            or ArgumentException or InvalidDataException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (CliFailure(ex))
         {
             // CLI diagnostics and arguments can contain private project and thread names.
             log.LogDebug("T3 Code sessions: {Kind}", ex.GetType().Name);
-            delay = Math.Min(MaxBackoffMs, (previous?.Backoff ?? IntervalMs) * 2);
+            var delay = Math.Min(MaxBackoffMs, (previous?.Backoff ?? IntervalMs) * 2);
+            return new([], started + delay, delay);
         }
+
+        var waiting = (previous?.Rows ?? []).Where(row => row.Status == "waiting").Select(row => (row.Id, row.Since)).ToHashSet();
+        var rows = await Task.WhenAll(parsed.Select(async thread =>
+        {
+            var row = thread.Row;
+            if (!thread.NeedsProbe) return row;
+            var id = row.Id["t3:".Length..];
+            try
+            {
+                var output = await run(["thread", "show", "--json", "--messages", "0", id]);
+                return row with { Status = HasPendingRequest(output, id) ? "waiting" : "busy" };
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            catch (Exception ex) when (CliFailure(ex))
+            {
+                log.LogDebug("T3 Code pending request: {Kind}", ex.GetType().Name);
+            }
+            // A failed detail read cannot back off the project's list or undo a pending request on an unchanged thread.
+            return waiting.Contains((row.Id, row.Since)) ? row with { Status = "waiting" } : row;
+        }));
         // Keep active threads visible. A project's long history can otherwise dominate the shared sessions feed.
         if (rows.Length > HistoryPerProject)
             rows = [.. rows.Where(Active), .. rows.Where(row => !Active(row)).OrderByDescending(row => row.Since).Take(HistoryPerProject)];
-        return new(rows, started + delay, delay, offset);
+        return new(rows, started + IntervalMs, IntervalMs);
 
         static bool Active(AgentSession row) => row.Status is "busy" or "waiting";
     }
+
+    private static bool CliFailure(Exception ex) => ex is IOException or TimeoutException or JsonException
+        or UnauthorizedAccessException or ArgumentException or InvalidDataException or InvalidOperationException
+        or System.ComponentModel.Win32Exception;
 
     internal sealed record ThreadRow(AgentSession Row, bool NeedsProbe);
 
@@ -166,7 +189,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 var waiting = Flag(thread, "waitingForInput");
                 var state = waiting == true ? "waiting" : status switch
                 {
-                    "running" => "busy",
+                    "running" or "waiting" => "busy",
                     "completed" => "completed",
                     "interrupted" => "stopped",
                     "failed" => "failed",
@@ -174,7 +197,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 };
                 var title = titles ? ReadString(thread, "title") : null;
                 rows.Add(new(new("t3:" + id, "t3", projectName, projectName, state, null, updated, created,
-                    Model: model, Title: string.IsNullOrWhiteSpace(title) ? null : title), status == "running" && waiting is null));
+                    Model: model, Title: string.IsNullOrWhiteSpace(title) ? null : title), waiting is null && status is "running" or "waiting"));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
@@ -247,7 +270,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         start.ArgumentList.Add("--base-dir");
         start.ArgumentList.Add(T3Home);
         foreach (var arg in args.Skip(2)) start.ArgumentList.Add(arg);
-        var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(12), ct, outputLimit: MaxOutput);
+        var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(5), ct, outputLimit: MaxOutput);
         return result.ExitCode == 0 ? result.Output : throw new IOException("T3 CLI returned an error");
     }
 

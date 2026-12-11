@@ -459,7 +459,7 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
 
 #if WINDOWS
     /// <summary>The parent's PID (PROCESS_BASIC_INFORMATION.InheritedFromUniqueProcessId), or null.</summary>
-    private static int? ParentPid(int pid)
+    internal static int? ParentPid(int pid)
     {
         var h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
         if (h == 0) return null;
@@ -518,6 +518,6 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
     private static extern bool CloseHandle(nint h);
 #else
     private static string? ReadArgs(int pid) => UnixProc.Args(pid);
-    private static int? ParentPid(int pid) => UnixProc.ParentPid(pid);
+    internal static int? ParentPid(int pid) => UnixProc.ParentPid(pid);
 #endif
 }
