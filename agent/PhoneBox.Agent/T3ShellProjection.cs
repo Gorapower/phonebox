@@ -16,8 +16,8 @@ internal sealed class T3ShellProjection(string[] folders, bool allProjects, bool
     private static readonly StringComparer FolderComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly Dictionary<string, string> _selected = folders.Select(T3Sessions.Project.Parse)
-        .OfType<T3Sessions.Project>().DistinctBy(p => NormalizeFolder(p.Folder), FolderComparer)
-        .ToDictionary(p => NormalizeFolder(p.Folder), p => p.Name, FolderComparer);
+        .OfType<T3Sessions.Project>().DistinctBy(p => NormalizeFolder(p.Selector), FolderComparer)
+        .ToDictionary(p => NormalizeFolder(p.Selector), p => p.Name, FolderComparer);
     internal bool Ready { get; private set; }
 
     internal void Apply(JsonElement item)
@@ -28,7 +28,7 @@ internal sealed class T3ShellProjection(string[] folders, bool allProjects, bool
         {
             case "snapshot":
                 var snapshot = item.GetProperty("snapshot");
-                if (snapshot.GetProperty("schemaVersion").GetInt32() != 2) throw new InvalidDataException();
+                if (!snapshot.GetProperty("schemaVersion").TryGetInt32(out var schema) || schema != 2) throw new InvalidDataException();
                 // An enrichment snapshot updates project metadata only. It does not replace the thread snapshot.
                 if (!item.TryGetProperty("resolvedRepositoryIdentityRoots", out _))
                 {
@@ -133,20 +133,30 @@ internal sealed class T3ShellProjection(string[] folders, bool allProjects, bool
     private void UpsertThread(JsonElement thread)
     {
         var id = Required(thread, "id");
-        var status = Required(thread, "status");
+        var status = Str(thread, "activityRunStatus") ?? Required(thread, "status");
         var lineage = thread.GetProperty("lineage");
         var request = Obj(thread, "pendingRuntimeRequest");
         var kind = Str(request, "kind");
+        var asked = Date(request, "createdAt");
+        var userAction = false;
+        if (thread.TryGetProperty("pendingBackgroundTasks", out var tasks) && tasks.ValueKind == JsonValueKind.Array)
+            foreach (var task in tasks.EnumerateArray())
+                if (Flag(task, "needsUserAction"))
+                {
+                    userAction = true;
+                    if (kind is null or "auth_refresh") kind = "user_input";
+                    asked = Math.Max(asked, Date(task, "needsUserActionAt"));
+                }
         var sideChat = Flag(lineage, "sideChat");
-        var active = Str(thread, "activeRunId") is not null || Flag(thread, "blockedOnThreadWait")
+        var active = userAction || Str(thread, "activeRunId") is not null || Flag(thread, "blockedOnThreadWait")
             || status is "preparing" or "queued" or "starting" or "running" or "waiting";
         _threads[id] = new(id, Required(thread, "projectId"), Str(Obj(thread, "modelSelection"), "model"),
             titles ? Str(thread, "title") : null, status, active, sideChat || Str(lineage, "relationshipToParent") == "subagent",
             Str(thread, "settledOverride") == "settled", Str(thread, "archivedAt") is not null || Str(thread, "deletedAt") is not null,
             Str(lineage, "parentThreadId"), Str(Obj(thread, "delegatedFrom"), "threadId"), sideChat,
-            kind == "auth_refresh" ? null : kind, Flag(request, "userOnly"),
+            kind == "auth_refresh" ? null : kind, userAction || Flag(request, "userOnly"),
             !active && Str(thread, "interactionMode") == "plan" && Flag(thread, "hasActionableProposedPlan"),
-            Date(request, "createdAt"), Date(thread, "snoozedAt"), Date(thread, "snoozedUntil"), Date(thread, "createdAt"),
+            asked, Date(thread, "snoozedAt"), Date(thread, "snoozedUntil"), Date(thread, "createdAt"),
             Date(thread, "latestRunRequestedAt"), Date(thread, "latestRunStartedAt"), Date(thread, "latestRunCompletedAt"));
     }
 

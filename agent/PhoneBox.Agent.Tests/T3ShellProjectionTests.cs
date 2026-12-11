@@ -79,6 +79,19 @@ public sealed class T3ShellProjectionTests
     }
 
     [Fact]
+    public void ShowsBackgroundUserActionOnTheParentAfterTheChildRunEnds()
+    {
+        var projection = new T3ShellProjection([], true, false);
+        var child = JsonSerializer.SerializeToElement(new
+        {
+            id = "child", projectId = "p", status = "completed", delegatedFrom = new { threadId = "parent" },
+            lineage = new { }, pendingBackgroundTasks = new[] { new { needsUserAction = true } }
+        });
+        projection.Apply(Snapshot([], [Thread("parent", "p", "running"), child]));
+        Assert.Equal("waiting", Assert.Single(projection.Rows(0).Rows).Status);
+    }
+
+    [Fact]
     public void RechecksSnoozeAtItsExpiryAndRejectsUnknownSnapshotSchemas()
     {
         const string wake = "2026-12-12T00:00:00Z";

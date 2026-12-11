@@ -779,10 +779,10 @@ project folder paths, one per line. Use `Project name | /path/to/folder` to choo
 the entire local sidebar, including **No project**, turn on **Include all local T3 sidebar projects**.
 Turn on **Show T3 Code thread titles** to share the titles too.
 
-PhoneBox reads the local sidebar snapshot and its changes on T3 Code nightly `0.1.14-nightly.20261201.5564` with schema 2.
-It uses a short-lived local `orchestration:read` session. On other builds or if the subscription fails, PhoneBox polls the
-listed folders about every ten seconds and retains up to 50 recent non-active rows per folder. The fallback uses the
-folder list even when all local projects are enabled.
+PhoneBox reads the local T3 Code sidebar using schema 2 and a short-lived `orchestration:read` session.
+If the stream is unavailable or incompatible, PhoneBox polls the CLI about every ten seconds and keeps up to 50 recent
+non-active rows per project. In all-projects mode it asks the local server for project IDs. If that fails, or if
+all-projects mode is off, it uses the listed folders.
 
 The live feed counts the local sidebar's Active, Working, and Pinned threads. In-progress and queued runs count as
 **Running**. Questions, approvals and plans ready for review count as **Needs input**. Completed, failed, and stopped
