@@ -774,16 +774,23 @@ PhoneBox leaves it, and the file it points to, alone and says so, and the hooks 
 distro. *Remove hook* rewrites only a file that has PhoneBox's hooks; any other file, an empty one too, stays exactly
 as it is.
 
-To see T3 Code threads in **AI sessions**, turn on **Settings › General › Watch T3 Code threads** and enter the absolute
-project folder paths, one per line. For a renamed project, enter `Project name | /path/to/folder` to use its exact name
-on the widget. PhoneBox uses the installed `t3` command about every 10 seconds while the local T3 Code server is running
-and an enabled page has an AI sessions widget. The widget shows project, model and status. Turn on **Show T3 Code
-thread titles** to share the titles too. Each project shows the running and waiting threads plus up to 50 recent rows.
-Completed rows are threads still waiting for review in T3 Code. When the thread list omits the input flag, PhoneBox
-checks active threads for pending questions and approvals. While the T3 source is active, PhoneBox hides Claude Code
-rows whose process descends from the live T3 Code server. On Unix systems with `lsof`, it applies the same rule to Codex
-rows when the process has the rollout file open for writing. Standalone sessions stay visible. A delegated T3 run gets
-its own row only when the T3 CLI lists it.
+To see T3 Code threads in **AI sessions**, turn on **Settings › General › Watch T3 Code threads** and enter absolute
+project folder paths, one per line. Use `Project name | /path/to/folder` to choose the name shown for a folder. To include
+the entire local sidebar, including **No project**, turn on **Include all local T3 sidebar projects**.
+Turn on **Show T3 Code thread titles** to share the titles too.
+
+PhoneBox reads the local sidebar snapshot and its changes on T3 Code nightly `0.1.14-nightly.20261201.5564` with schema 2.
+It uses a short-lived local `orchestration:read` session. On other builds or if the subscription fails, PhoneBox polls the
+listed folders about every ten seconds and retains up to 50 recent non-active rows per folder. The fallback uses the
+folder list even when all local projects are enabled.
+
+The live feed counts the local sidebar's Active, Working, and Pinned threads. In-progress and queued runs count as
+**Running**. Questions, approvals and plans ready for review count as **Needs input**. Completed, failed, and stopped
+runs count as **Finished**. Settled, snoozed, archived and nested rows stay out of these totals. The Summary adds
+standalone sessions from other tools to the same totals.
+
+While the T3 source is active, PhoneBox hides Claude Code rows whose process descends from the live T3 Code server.
+On Unix systems with `lsof`, it applies the same rule to Codex rows when the process has the rollout file open for writing.
 
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
 Turn on **Ask on the phone** in the WorkBuddy section. Enable **Allow WorkBuddy approvals on the phone**

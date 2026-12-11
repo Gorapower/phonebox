@@ -16360,33 +16360,33 @@
       strings['s.workbuddy.shareSessionTitles'] = WORKBUDDY_TITLES_LABEL[lang] || WORKBUDDY_TITLES_LABEL.en;
   }
   const T3_SETTINGS = {
-    en: ['Watch T3 Code threads', 'Show T3 Code thread titles', 'Absolute project folder paths, one per line'],
-    ar: ['مراقبة محادثات T3 Code', 'عرض عناوين محادثات T3 Code', 'المسارات الكاملة لمجلدات المشاريع، مسار واحد في كل سطر'],
-    cs: ['Sledovat vlákna T3 Code', 'Zobrazit názvy vláken T3 Code', 'Absolutní cesty ke složkám projektů, jedna na řádek'],
-    de: ['T3 Code-Threads beobachten', 'Titel der T3 Code-Threads anzeigen', 'Absolute Pfade zu Projektordnern, einer pro Zeile'],
-    el: ['Παρακολούθηση νημάτων T3 Code', 'Εμφάνιση τίτλων νημάτων T3 Code', 'Απόλυτες διαδρομές φακέλων έργων, μία ανά γραμμή'],
-    es: ['Supervisar hilos de T3 Code', 'Mostrar títulos de hilos de T3 Code', 'Rutas absolutas de las carpetas de proyectos, una por línea'],
-    fr: ['Surveiller les fils T3 Code', 'Afficher les titres des fils T3 Code', 'Chemins absolus des dossiers de projet, un par ligne'],
-    hi: ['T3 Code थ्रेड पर नज़र रखें', 'T3 Code थ्रेड के शीर्षक दिखाएँ', 'प्रोजेक्ट फ़ोल्डर के पूरे पथ, हर पंक्ति में एक'],
-    id: ['Pantau utas T3 Code', 'Tampilkan judul utas T3 Code', 'Jalur absolut folder proyek, satu per baris'],
-    it: ['Monitora i thread di T3 Code', 'Mostra i titoli dei thread di T3 Code', 'Percorsi assoluti delle cartelle dei progetti, uno per riga'],
-    ja: ['T3 Code のスレッドを監視', 'T3 Code のスレッドタイトルを表示', 'プロジェクトフォルダーの絶対パスを1行に1つずつ入力'],
-    ko: ['T3 Code 스레드 모니터링', 'T3 Code 스레드 제목 표시', '프로젝트 폴더의 절대 경로를 한 줄에 하나씩 입력'],
-    nl: ['T3 Code-threads volgen', 'Titels van T3 Code-threads tonen', 'Absolute paden naar projectmappen, één per regel'],
-    pl: ['Monitoruj wątki T3 Code', 'Pokaż tytuły wątków T3 Code', 'Ścieżki bezwzględne folderów projektów, po jednej w wierszu'],
-    pt: ['Monitorizar conversas do T3 Code', 'Mostrar títulos das conversas do T3 Code', 'Caminhos absolutos das pastas de projeto, um por linha'],
-    'pt-BR': ['Monitorar conversas do T3 Code', 'Mostrar títulos das conversas do T3 Code', 'Caminhos absolutos das pastas de projetos, um por linha'],
-    ro: ['Monitorizează firele T3 Code', 'Afișează titlurile firelor T3 Code', 'Căi absolute către folderele proiectelor, una pe linie'],
-    ru: ['Отслеживать обсуждения T3 Code', 'Показывать заголовки обсуждений T3 Code', 'Абсолютные пути к папкам проектов, по одному на строку'],
-    th: ['ติดตามเธรด T3 Code', 'แสดงชื่อเธรด T3 Code', 'พาธสัมบูรณ์ของโฟลเดอร์โปรเจกต์ หนึ่งพาธต่อบรรทัด'],
-    tr: ['T3 Code konuşmalarını izle', 'T3 Code konuşma başlıklarını göster', 'Proje klasörlerinin mutlak yolları, her satıra bir tane'],
-    uk: ['Стежити за обговореннями T3 Code', 'Показувати заголовки обговорень T3 Code', 'Абсолютні шляхи до папок проєктів, по одному на рядок'],
-    vi: ['Theo dõi luồng T3 Code', 'Hiện tiêu đề luồng T3 Code', 'Đường dẫn tuyệt đối đến thư mục dự án, mỗi dòng một đường dẫn'],
-    zh: ['监控 T3 Code 会话', '显示 T3 Code 会话标题', '项目文件夹的绝对路径，每行一个'],
-    'zh-Hant': ['監控 T3 Code 對話', '顯示 T3 Code 對話標題', '專案資料夾的絕對路徑，每行一個'],
+    en: ['Watch T3 Code threads', 'Show T3 Code thread titles', 'Absolute project folder paths, one per line', 'Include all local T3 sidebar projects'],
+    ar: ['مراقبة محادثات T3 Code', 'عرض عناوين محادثات T3 Code', 'المسارات الكاملة لمجلدات المشاريع، مسار واحد في كل سطر', 'تضمين كل المشاريع المحلية في الشريط الجانبي لـ T3'],
+    cs: ['Sledovat vlákna T3 Code', 'Zobrazit názvy vláken T3 Code', 'Absolutní cesty ke složkám projektů, jedna na řádek', 'Zahrnout všechny místní projekty z postranního panelu T3'],
+    de: ['T3 Code-Threads beobachten', 'Titel der T3 Code-Threads anzeigen', 'Absolute Pfade zu Projektordnern, einer pro Zeile', 'Alle lokalen Projekte aus der T3-Seitenleiste einbeziehen'],
+    el: ['Παρακολούθηση νημάτων T3 Code', 'Εμφάνιση τίτλων νημάτων T3 Code', 'Απόλυτες διαδρομές φακέλων έργων, μία ανά γραμμή', 'Συμπερίληψη όλων των τοπικών έργων από την πλαϊνή γραμμή του T3'],
+    es: ['Supervisar hilos de T3 Code', 'Mostrar títulos de hilos de T3 Code', 'Rutas absolutas de las carpetas de proyectos, una por línea', 'Incluir todos los proyectos locales de la barra lateral de T3'],
+    fr: ['Surveiller les fils T3 Code', 'Afficher les titres des fils T3 Code', 'Chemins absolus des dossiers de projet, un par ligne', 'Inclure tous les projets locaux de la barre latérale de T3'],
+    hi: ['T3 Code थ्रेड पर नज़र रखें', 'T3 Code थ्रेड के शीर्षक दिखाएँ', 'प्रोजेक्ट फ़ोल्डर के पूरे पथ, हर पंक्ति में एक', 'T3 साइडबार के सभी स्थानीय प्रोजेक्ट शामिल करें'],
+    id: ['Pantau utas T3 Code', 'Tampilkan judul utas T3 Code', 'Jalur absolut folder proyek, satu per baris', 'Sertakan semua proyek lokal dari bilah samping T3'],
+    it: ['Monitora i thread di T3 Code', 'Mostra i titoli dei thread di T3 Code', 'Percorsi assoluti delle cartelle dei progetti, uno per riga', 'Includi tutti i progetti locali dalla barra laterale di T3'],
+    ja: ['T3 Code のスレッドを監視', 'T3 Code のスレッドタイトルを表示', 'プロジェクトフォルダーの絶対パスを1行に1つずつ入力', 'T3 のサイドバーにあるすべてのローカルプロジェクトを含める'],
+    ko: ['T3 Code 스레드 모니터링', 'T3 Code 스레드 제목 표시', '프로젝트 폴더의 절대 경로를 한 줄에 하나씩 입력', 'T3 사이드바의 모든 로컬 프로젝트 포함'],
+    nl: ['T3 Code-threads volgen', 'Titels van T3 Code-threads tonen', 'Absolute paden naar projectmappen, één per regel', 'Alle lokale projecten uit de T3-zijbalk opnemen'],
+    pl: ['Monitoruj wątki T3 Code', 'Pokaż tytuły wątków T3 Code', 'Ścieżki bezwzględne folderów projektów, po jednej w wierszu', 'Uwzględnij wszystkie lokalne projekty z paska bocznego T3'],
+    pt: ['Monitorizar conversas do T3 Code', 'Mostrar títulos das conversas do T3 Code', 'Caminhos absolutos das pastas de projeto, um por linha', 'Incluir todos os projetos locais da barra lateral do T3'],
+    'pt-BR': ['Monitorar conversas do T3 Code', 'Mostrar títulos das conversas do T3 Code', 'Caminhos absolutos das pastas de projetos, um por linha', 'Incluir todos os projetos locais da barra lateral do T3'],
+    ro: ['Monitorizează firele T3 Code', 'Afișează titlurile firelor T3 Code', 'Căi absolute către folderele proiectelor, una pe linie', 'Include toate proiectele locale din bara laterală T3'],
+    ru: ['Отслеживать обсуждения T3 Code', 'Показывать заголовки обсуждений T3 Code', 'Абсолютные пути к папкам проектов, по одному на строку', 'Включить все локальные проекты из боковой панели T3'],
+    th: ['ติดตามเธรด T3 Code', 'แสดงชื่อเธรด T3 Code', 'พาธสัมบูรณ์ของโฟลเดอร์โปรเจกต์ หนึ่งพาธต่อบรรทัด', 'รวมโปรเจกต์ในเครื่องทั้งหมดจากแถบด้านข้างของ T3'],
+    tr: ['T3 Code konuşmalarını izle', 'T3 Code konuşma başlıklarını göster', 'Proje klasörlerinin mutlak yolları, her satıra bir tane', 'T3 kenar çubuğundaki tüm yerel projeleri dahil et'],
+    uk: ['Стежити за обговореннями T3 Code', 'Показувати заголовки обговорень T3 Code', 'Абсолютні шляхи до папок проєктів, по одному на рядок', 'Включити всі локальні проєкти з бічної панелі T3'],
+    vi: ['Theo dõi luồng T3 Code', 'Hiện tiêu đề luồng T3 Code', 'Đường dẫn tuyệt đối đến thư mục dự án, mỗi dòng một đường dẫn', 'Bao gồm mọi dự án cục bộ trong thanh bên T3'],
+    zh: ['监控 T3 Code 会话', '显示 T3 Code 会话标题', '项目文件夹的绝对路径，每行一个', '纳入 T3 侧栏中的所有本地项目'],
+    'zh-Hant': ['監控 T3 Code 對話', '顯示 T3 Code 對話標題', '專案資料夾的絕對路徑，每行一個', '納入 T3 側欄中的所有本機專案'],
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
-    [strings['s.t3.sessions'], strings['s.t3.shareSessionTitles'], strings['s.t3.projectFolders']] = T3_SETTINGS[lang];
+    [strings['s.t3.sessions'], strings['s.t3.shareSessionTitles'], strings['s.t3.projectFolders'], strings['s.t3.allProjects']] = T3_SETTINGS[lang];
   }
   // The usage switch: what WorkBuddy's model calls cost, drawn in a WorkBuddy chat's details panel. Written out per
   // language beside the two switches above it.
