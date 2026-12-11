@@ -44,7 +44,7 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
 ///    is Pi with its own agent folder, so it is read by the same reader and shown as its own tool)
 ///  - Vibe (opt-in): recent sessions from Mistral Vibe's unified session store ($VIBE_HOME/logs/session/unified/ or ~/.vibe/logs/session/unified/)
 /// </summary>
-public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null) : BackgroundService
+public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null, T3Sessions? t3 = null) : BackgroundService
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string Cwd, bool AutoReview)> _codexMetadata = new();
@@ -86,6 +86,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 
     private IReadOnlyList<AgentSession> Shown(IReadOnlyList<AgentSession> all)
     {
+        if (t3?.Snapshot() is { Count: > 0 } threads) all = [.. all, .. threads];
         if (all.Any(s => s.Tool == "workbuddy") && config?.Get().WorkBuddy.Sessions != true)
             all = all.Where(s => s.Tool != "workbuddy").ToList();
         // A WorkBuddy row keeps its chat title in Name/Project and leaves Title null, so neither
@@ -1486,7 +1487,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         catch { return true; }
     }
 
-    private static bool Alive(int pid)
+    internal static bool Alive(int pid)
     {
         try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
         catch { return false; }

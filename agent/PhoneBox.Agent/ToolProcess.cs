@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace PhoneBox.Agent;
 
@@ -15,10 +16,10 @@ internal static class ToolProcess
 
     internal sealed record Result(int ExitCode, string Output, string Error);
 
-    public static Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct) => RunAsync(start, timeout, ct, null);
-
     /// <param name="stdin">Text written to the program's standard input before it is closed; null leaves the input alone.</param>
-    public static async Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, string? stdin)
+    /// <param name="outputLimit">Maximum characters per redirected stream, or null for the full output.</param>
+    public static async Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct,
+        string? stdin = null, int? outputLimit = null)
     {
         ct.ThrowIfCancellationRequested();
         start.UseShellExecute = false;
@@ -29,8 +30,8 @@ internal static class ToolProcess
         using var process = Process.Start(start) ?? throw new IOException("Could not start " + start.FileName);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
-        var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
-        var error = process.StandardError.ReadToEndAsync(deadline.Token);
+        var output = ReadAsync(process.StandardOutput);
+        var error = ReadAsync(process.StandardError);
         try
         {
             if (stdin is not null)
@@ -43,14 +44,16 @@ internal static class ToolProcess
             await Task.WhenAll(output, error).WaitAsync(deadline.Token);
             return new Result(process.ExitCode, await output, await error);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidDataException)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
             // bounded too: a child that outlived the kill could keep the pipes open
             try { await Task.WhenAll(output, error).WaitAsync(TimeSpan.FromSeconds(5)); }
-            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException) { }
+            catch (Exception cleanup) when (cleanup is OperationCanceledException or TimeoutException or InvalidDataException) { }
             ct.ThrowIfCancellationRequested();
+            if (ex is InvalidDataException || output.Exception?.InnerException is InvalidDataException || error.Exception?.InnerException is InvalidDataException)
+                throw new InvalidDataException("Tool output exceeded its limit");
             throw new TimeoutException(Path.GetFileName(start.FileName) + " timed out");
         }
         finally
@@ -60,6 +63,24 @@ internal static class ToolProcess
             Close(process.StandardOutput);
             Close(process.StandardError);
             if (start.RedirectStandardInput) Close(process.StandardInput);
+        }
+
+        async Task<string> ReadAsync(StreamReader reader)
+        {
+            if (outputLimit is not int limit) return await reader.ReadToEndAsync(deadline.Token);
+            var buffer = new char[4096];
+            var text = new StringBuilder();
+            while (true)
+            {
+                var count = await reader.ReadAsync(buffer.AsMemory(), deadline.Token);
+                if (count == 0) return text.ToString();
+                if (count > limit - text.Length)
+                {
+                    deadline.Cancel();
+                    throw new InvalidDataException("Tool output exceeded its limit");
+                }
+                text.Append(buffer, 0, count);
+            }
         }
     }
 
