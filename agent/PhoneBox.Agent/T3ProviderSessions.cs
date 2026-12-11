@@ -19,7 +19,8 @@ internal static class T3ProviderSessions
     internal static async Task<HashSet<string>> FindAsync(IReadOnlyList<AgentSession> sessions, int serverPid,
         ILogger log, CancellationToken ct)
     {
-        var ids = sessions.Where(s => s.Tool is "claude" or "codex" && s.Pid is { } pid
+        // The writer exits when a run ends, but a Codex rollout can remain in the feed for hours.
+        var ids = sessions.Where(s => s.FromT3 || s.Tool is "claude" or "codex" && s.Pid is { } pid
             && IsDescendant(pid, serverPid, ProcessMonitor.ParentPid)).Select(s => s.Id).ToHashSet();
         if (OperatingSystem.IsWindows() || !sessions.Any(s => s.Tool == "codex")) return ids;
 

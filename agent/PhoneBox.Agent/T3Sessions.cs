@@ -24,6 +24,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     internal sealed record Poll(IReadOnlyList<AgentSession> Rows, long Next, int Backoff);
     private volatile Published _published = new(0, [], []);
     private volatile LiveWatch? _live;
+    private volatile T3LinkedSessions? _linked;
     internal event Action? Changed;
 
     internal sealed record Project(string Selector, string Name)
@@ -43,7 +44,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         }
     }
 
-    internal static bool Wanted(AgentConfig cfg) => cfg.T3.Sessions && (cfg.T3.AllProjects || cfg.T3.ProjectFolders.Length != 0)
+    internal static bool Wanted(AgentConfig cfg) => cfg.T3.Sessions && (cfg.T3.AllProjects || cfg.T3.LinkedEnvironments || cfg.T3.ProjectFolders.Length != 0)
         && cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "sessions");
 
     internal (int ServerPid, IReadOnlyList<AgentSession> Rows) Snapshot()
@@ -51,13 +52,17 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         var cfg = config.Get();
         if (!Wanted(cfg)) return (0, []);
         var live = _live;
-        if (live?.Shell.Rows is { } rows && live.AllProjects == cfg.T3.AllProjects
-            && live.Folders.SequenceEqual(cfg.T3.ProjectFolders))
-            return (live.Pid, ShareTitles(rows, cfg.T3.ShareSessionTitles));
         var published = _published;
-        if (published.Rows.Count == 0 || published.AllProjects != cfg.T3.AllProjects
-            || !published.Folders.SequenceEqual(cfg.T3.ProjectFolders)) return (0, []);
-        return (published.ServerPid, ShareTitles(published.Rows, cfg.T3.ShareSessionTitles));
+        var linked = cfg.T3.LinkedEnvironments ? _linked : null;
+        IReadOnlyList<AgentSession> rows = [];
+        var pid = linked?.Pid ?? 0;
+        if (live?.Shell.Rows is { } local && live.AllProjects == cfg.T3.AllProjects
+            && live.Folders.SequenceEqual(cfg.T3.ProjectFolders))
+            (pid, rows) = (live.Pid, local);
+        else if (published.ServerPid > 0 && published.AllProjects == cfg.T3.AllProjects && published.Folders.SequenceEqual(cfg.T3.ProjectFolders))
+            (pid, rows) = (published.ServerPid, published.Rows);
+        if (linked?.Rows is { Length: > 0 } remote && linked.Pid == pid) rows = [.. rows, .. remote];
+        return (pid, ShareTitles(rows, cfg.T3.ShareSessionTitles));
     }
 
     internal static IReadOnlyList<AgentSession> ShareTitles(IReadOnlyList<AgentSession> rows, bool share) =>
@@ -72,6 +77,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         string[] previousFolders = [];
         var previousTitles = false;
         var previousAllProjects = false;
+        CancellationTokenSource? linkStop = null;
+        Task? linkRun = null;
         Project[] projects = [];
         var retryLiveAt = 0L;
         var hadLiveRows = false;
@@ -86,10 +93,17 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 var server = Wanted(cfg) ? ReadLiveServer(RuntimeFile, SessionMonitor.Alive) : null;
                 var pid = server?.Pid ?? 0;
                 if (server != previousServer || !folders.SequenceEqual(previousFolders) || titles != previousTitles
-                    || allProjects != previousAllProjects)
+                    || allProjects != previousAllProjects || (server is not null && cfg.T3.LinkedEnvironments) != (_linked is not null))
                 {
                     _published = new(0, [], []);
+                    await StopLinkedAsync();
                     await StopLiveAsync();
+                    if (server is not null && cfg.T3.LinkedEnvironments)
+                    {
+                        linkStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        _linked = new(pid, titles, NotifyChanged, log);
+                        linkRun = _linked.RunAsync(server.Origin, RunCliAsync, linkStop.Token);
+                    }
                     polls.Clear();
                     pending.Clear();
                     projects = folders.Select(Project.Parse).OfType<Project>().Distinct().ToArray();
@@ -173,7 +187,21 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 await Task.Delay(1000, ct);
             }
         }
-        finally { await StopLiveAsync(); }
+        finally
+        {
+            try { await StopLinkedAsync(); }
+            finally { await StopLiveAsync(); }
+        }
+
+        async Task StopLinkedAsync()
+        {
+            _linked = null;
+            using var stop = linkStop;
+            linkStop = null;
+            if (stop is null) return;
+            await stop.CancelAsync();
+            await linkRun!;
+        }
 
         async Task StopLiveAsync()
         {
@@ -247,9 +275,15 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     internal static List<ThreadRow> ParseList(string json, string projectName, bool titles)
     {
         using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException("Expected a T3 thread array");
+        return ParseList(doc.RootElement, projectName, titles);
+    }
+
+    internal static List<ThreadRow> ParseList(JsonElement threads, string projectName, bool titles,
+        IReadOnlyDictionary<string, string>? projects = null)
+    {
+        if (threads.ValueKind != JsonValueKind.Array) throw new JsonException("Expected a T3 thread array");
         var rows = new List<ThreadRow>();
-        foreach (var thread in doc.RootElement.EnumerateArray())
+        foreach (var thread in threads.EnumerateArray())
         {
             try
             {
@@ -259,7 +293,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                     || ReadString(thread, "status") is not { Length: > 0 } status
                     || !ReadDate(thread, "createdAt", out var created) || !ReadDate(thread, "updatedAt", out var updated)
                     || Flag(thread, "archived") == true || Flag(thread, "snoozed") == true
-                    || Flag(thread, "settled") == true)
+                    || Flag(thread, "settled") == true || ReadString(thread, "relationshipToParent") == "subagent"
+                    || (thread.TryGetProperty("delegatedFrom", out var parent) && parent.ValueKind == JsonValueKind.Object))
                     continue;
                 var waiting = Flag(thread, "waitingForInput");
                 var state = waiting == true ? "waiting" : status switch
@@ -271,7 +306,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                     _ => "unknown",
                 };
                 var title = titles ? ReadString(thread, "title") : null;
-                rows.Add(new(new("t3:" + id, "t3", projectName, projectName, state, null, updated, created,
+                var name = projects?.GetValueOrDefault(ReadString(thread, "projectId") ?? "") ?? projectName;
+                rows.Add(new(new("t3:" + id, "t3", name, name, state, null, updated, created,
                     Model: model, Title: string.IsNullOrWhiteSpace(title) ? null : title), waiting is null && status is "running" or "waiting"));
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
@@ -295,7 +331,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
 
     private static string? ReadString(JsonElement element, string key)
     {
-        if (!element.TryGetProperty(key, out var value)) return null;
+        if (!element.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null) return null;
         if (value.ValueKind != JsonValueKind.String) throw new JsonException("Expected a T3 string");
         return value.GetString();
     }

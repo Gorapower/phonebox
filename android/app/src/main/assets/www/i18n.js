@@ -16359,6 +16359,20 @@
     if (strings['s.workbuddy.showProgress'] && !strings['s.workbuddy.shareSessionTitles'])
       strings['s.workbuddy.shareSessionTitles'] = WORKBUDDY_TITLES_LABEL[lang] || WORKBUDDY_TITLES_LABEL.en;
   }
+  const T3_LINKED = {
+    en: 'Include projects on linked T3 computers', ar: 'تضمين المشاريع على أجهزة الكمبيوتر المرتبطة بـ T3',
+    cs: 'Zahrnout projekty na propojených počítačích T3', de: 'Projekte auf verknüpften T3-Computern einbeziehen',
+    el: 'Συμπερίληψη έργων σε συνδεδεμένους υπολογιστές T3', es: 'Incluir proyectos de equipos vinculados a T3',
+    fr: 'Inclure les projets des ordinateurs liés à T3', hi: 'T3 से जुड़े कंप्यूटरों के प्रोजेक्ट शामिल करें',
+    id: 'Sertakan proyek di komputer T3 yang ditautkan', it: 'Includi i progetti sui computer collegati a T3',
+    ja: 'T3 でリンクしたコンピュータのプロジェクトを含める', ko: 'T3에 연결된 컴퓨터의 프로젝트 포함',
+    nl: 'Projecten op gekoppelde T3-computers opnemen', pl: 'Uwzględnij projekty na powiązanych komputerach T3',
+    pt: 'Incluir projetos dos computadores associados ao T3', 'pt-BR': 'Incluir projetos de computadores vinculados ao T3',
+    ro: 'Include proiectele de pe calculatoarele asociate cu T3', ru: 'Включить проекты на связанных компьютерах T3',
+    th: 'รวมโปรเจกต์บนคอมพิวเตอร์ที่เชื่อมโยงกับ T3', tr: 'Bağlı T3 bilgisayarlarındaki projeleri dahil et',
+    uk: 'Включити проєкти на пов’язаних комп’ютерах T3', vi: 'Bao gồm dự án trên các máy tính liên kết với T3',
+    zh: '包括已关联的 T3 计算机上的项目', 'zh-Hant': '包含已連結的 T3 電腦上的專案',
+  };
   const T3_SETTINGS = {
     en: ['Watch T3 Code threads', 'Show T3 Code thread titles', 'Absolute project folder paths, one per line', 'Include all local T3 sidebar projects'],
     ar: ['مراقبة محادثات T3 Code', 'عرض عناوين محادثات T3 Code', 'المسارات الكاملة لمجلدات المشاريع، مسار واحد في كل سطر', 'تضمين كل المشاريع المحلية في الشريط الجانبي لـ T3'],
@@ -16386,6 +16400,7 @@
     'zh-Hant': ['監控 T3 Code 對話', '顯示 T3 Code 對話標題', '專案資料夾的絕對路徑，每行一個', '納入 T3 側欄中的所有本機專案'],
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
+    strings['s.t3.linkedEnvironments'] = T3_LINKED[lang] || T3_LINKED.en;
     [strings['s.t3.sessions'], strings['s.t3.shareSessionTitles'], strings['s.t3.projectFolders'], strings['s.t3.allProjects']] = T3_SETTINGS[lang];
   }
   // The usage switch: what WorkBuddy's model calls cost, drawn in a WorkBuddy chat's details panel. Written out per
