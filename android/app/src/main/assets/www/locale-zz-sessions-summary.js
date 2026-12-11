@@ -1,0 +1,27 @@
+// The AI sessions Summary layout. Uses the deep merge from locale-zz-night.js.
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "catalog": { "Summary": "Summary" }, "strings": { "sess.summaryRunning": "Running", "sess.summaryInput": "Needs input", "sess.summaryFinished": "Finished" } },
+  "tr": { "catalog": { "Summary": "Özet" }, "strings": { "sess.summaryRunning": "Çalışıyor", "sess.summaryInput": "Yanıt bekliyor", "sess.summaryFinished": "Bitti" } },
+  "de": { "catalog": { "Summary": "Übersicht" }, "strings": { "sess.summaryRunning": "Läuft", "sess.summaryInput": "Wartet auf Eingabe", "sess.summaryFinished": "Beendet" } },
+  "fr": { "catalog": { "Summary": "Résumé" }, "strings": { "sess.summaryRunning": "En cours", "sess.summaryInput": "Attend une réponse", "sess.summaryFinished": "Terminé" } },
+  "es": { "catalog": { "Summary": "Resumen" }, "strings": { "sess.summaryRunning": "En curso", "sess.summaryInput": "Espera respuesta", "sess.summaryFinished": "Finalizado" } },
+  "it": { "catalog": { "Summary": "Riepilogo" }, "strings": { "sess.summaryRunning": "In corso", "sess.summaryInput": "Attende risposta", "sess.summaryFinished": "Terminato" } },
+  "pt": { "catalog": { "Summary": "Resumo" }, "strings": { "sess.summaryRunning": "Em curso", "sess.summaryInput": "Aguarda resposta", "sess.summaryFinished": "Terminado" } },
+  "pt-BR": { "catalog": { "Summary": "Resumo" }, "strings": { "sess.summaryRunning": "Em execução", "sess.summaryInput": "Aguarda resposta", "sess.summaryFinished": "Finalizado" } },
+  "ro": { "catalog": { "Summary": "Rezumat" }, "strings": { "sess.summaryRunning": "În curs", "sess.summaryInput": "Așteaptă răspuns", "sess.summaryFinished": "Încheiat" } },
+  "nl": { "catalog": { "Summary": "Overzicht" }, "strings": { "sess.summaryRunning": "Actief", "sess.summaryInput": "Wacht op invoer", "sess.summaryFinished": "Afgerond" } },
+  "pl": { "catalog": { "Summary": "Podsumowanie" }, "strings": { "sess.summaryRunning": "W toku", "sess.summaryInput": "Czeka na odpowiedź", "sess.summaryFinished": "Zakończone" } },
+  "ru": { "catalog": { "Summary": "Сводка" }, "strings": { "sess.summaryRunning": "В работе", "sess.summaryInput": "Ждёт ответа", "sess.summaryFinished": "Завершено" } },
+  "el": { "catalog": { "Summary": "Σύνοψη" }, "strings": { "sess.summaryRunning": "Σε εξέλιξη", "sess.summaryInput": "Αναμονή απάντησης", "sess.summaryFinished": "Τέλος" } },
+  "vi": { "catalog": { "Summary": "Tóm tắt" }, "strings": { "sess.summaryRunning": "Đang chạy", "sess.summaryInput": "Chờ phản hồi", "sess.summaryFinished": "Đã kết thúc" } },
+  "zh": { "catalog": { "Summary": "概览" }, "strings": { "sess.summaryRunning": "运行中", "sess.summaryInput": "等待输入", "sess.summaryFinished": "已结束" } },
+  "ja": { "catalog": { "Summary": "概要" }, "strings": { "sess.summaryRunning": "実行中", "sess.summaryInput": "入力待ち", "sess.summaryFinished": "終了" } },
+  "ko": { "catalog": { "Summary": "요약" }, "strings": { "sess.summaryRunning": "실행 중", "sess.summaryInput": "입력 대기", "sess.summaryFinished": "종료" } },
+  "id": { "catalog": { "Summary": "Ringkasan" }, "strings": { "sess.summaryRunning": "Berjalan", "sess.summaryInput": "Menunggu masukan", "sess.summaryFinished": "Selesai" } },
+  "th": { "catalog": { "Summary": "สรุป" }, "strings": { "sess.summaryRunning": "กำลังทำงาน", "sess.summaryInput": "รอการตอบกลับ", "sess.summaryFinished": "สิ้นสุดแล้ว" } },
+  "uk": { "catalog": { "Summary": "Огляд" }, "strings": { "sess.summaryRunning": "У роботі", "sess.summaryInput": "Чекає на відповідь", "sess.summaryFinished": "Завершено" } },
+  "hi": { "catalog": { "Summary": "सारांश" }, "strings": { "sess.summaryRunning": "जारी", "sess.summaryInput": "जवाब चाहिए", "sess.summaryFinished": "समाप्त" } },
+  "cs": { "catalog": { "Summary": "Přehled" }, "strings": { "sess.summaryRunning": "Probíhá", "sess.summaryInput": "Čeká na odpověď", "sess.summaryFinished": "Ukončeno" } },
+  "ar": { "catalog": { "Summary": "ملخص" }, "strings": { "sess.summaryRunning": "قيد التشغيل", "sess.summaryInput": "ينتظر الرد", "sess.summaryFinished": "انتهى" } },
+  "zh-Hant": { "catalog": { "Summary": "總覽" }, "strings": { "sess.summaryRunning": "執行中", "sess.summaryInput": "等待輸入", "sess.summaryFinished": "已結束" } }
+}));

@@ -498,7 +498,8 @@
         wb(12, 'workbuddy-host', 'completed', 5, 'completed'), wb(13, 'night-build', 'failed', 22, 'failed'),
         wb(14, 'lost-feed', 'unknown', 4, null, true),
         ...[['busy', 'Build preview'], ['waiting', 'Choose export format'], ['completed', 'Update setup guide']].map(([status, title], i) =>
-          ({ ...s(15 + i, 't3', 'release-tools', status, i), title, model: 'gpt-6.1-terra', pid: null }))],
+          ({ ...s(15 + i, 't3', 'release-tools', status, i), title, model: 'gpt-6.1-terra', pid: null })),
+        s(18, 'codex', 'status-page', 'stopped', 18)],
       github: { user: 'octocat', notifications: 7, error: null, updatedAt: n - 90e3,
         reviewRequests: [pr('acme/api', 412, 'Rate limiter for public endpoints', null, null, false, 'hubot'), pr('acme/web', 1288, 'Dark mode for the dashboard', null, null, false, 'monalisa'),
           pr('acme/infra', 77, 'Move staging to a new region', null, null, false, 'hubot')],
