@@ -153,6 +153,7 @@ AddMonitor<MediaMonitor>(builder.Services);
 AddMonitor<QuotaMonitor>(builder.Services);
 AddMonitor<LlamaSwapMonitor>(builder.Services);
 AddMonitor<ProcessMonitor>(builder.Services);
+AddMonitor<T3Sessions>(builder.Services);
 AddMonitor<SessionMonitor>(builder.Services);
 AddMonitor<OpenCodeApprovals>(builder.Services);
 AddMonitor<VibeApprovals>(builder.Services);

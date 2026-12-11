@@ -44,6 +44,7 @@
   // Antigravity chats on the AI sessions widget (off by default)
   "antigravity": { "sessions": false, "shareSessionTitles": false },
   "vibe": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false, "timeoutSec": 90 },
+  "t3": { "sessions": false, "shareSessionTitles": false, "projectFolders": [] },
   // Live Codex quotas read through the Codex CLI (off by default; Settings › General › AI quotas & CodexBar)
   "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false },
   // llama-swap (the local LLM router) stats on the phone: its address (empty = off) and the poll interval in seconds

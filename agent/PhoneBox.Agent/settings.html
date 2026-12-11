@@ -1209,6 +1209,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="vibe.shareSessionTitles"> <span data-i18n="s.vibe.shareSessionTitles">Show Vibe session titles on the phone (Vibe writes a title for each session)</span></label>
       </div>
 
+      <div class="card" data-status="t3.sessions" data-area="ai">
+        <h3>T3 Code</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="t3.sessions" aria-labelledby="t3SessionsLabel"><span></span></label> <span id="t3SessionsLabel" data-i18n="s.t3.sessions">Watch T3 Code threads</span></div>
+        <label class="check"><input type="checkbox" data-bind="t3.shareSessionTitles"> <span data-i18n="s.t3.shareSessionTitles">Show T3 Code thread titles</span></label>
+        <div class="field" style="max-width:480px"><label for="t3ProjectFolders" data-i18n="s.t3.projectFolders">Absolute project folder paths, one per line</label><textarea id="t3ProjectFolders" rows="3" data-bind="t3.projectFolders" data-type="lines" spellcheck="false"></textarea></div>
+      </div>
+
       <div class="card" data-area="device" id="bridgeCard" style="display:none">
         <h3 data-i18n="s.bridge.title">Phone bridge</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.bridge.hint">Share what you copy between this Mac and the paired phone (off by default). The text goes only to your own phone over the PhoneBox link and is not stored. The PhoneBox app has its own Phone bridge switch, and both must be on.</p>
