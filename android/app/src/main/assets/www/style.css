@@ -730,6 +730,21 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 /* the List layout (#1147): one session per row across the widget, the title on up to two lines, then an ellipsis */
 .s-list.s-rows { grid-template-columns: 1fr; }
 .s-list.s-rows .sess .nm { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.w-sessions.s-summary-compact { justify-content: center; padding: 6px; }
+.s-summary-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.s-summary-counts:empty { display: none; }
+.s-summary-count { display: flex; flex-direction: column; font-size: 11px; line-height: 1.2; color: var(--muted); overflow-wrap: anywhere; }
+.s-summary-count b { font-size: 20px; font-variant-numeric: tabular-nums; color: var(--text); }
+.s-summary-compact .s-summary-count { font-size: clamp(9px, 6cqw, 11px); }
+.s-summary-list { flex: 1; min-height: 0; display: grid; grid-auto-rows: 36px; row-gap: 4px; align-content: start; overflow: hidden; margin: 6px 0 0; padding: 0; list-style: none; }
+.s-summary-list .sess { cursor: default; }
+@container (max-width: 100px) {
+  .s-summary-head { display: none; }
+  .s-summary-counts { grid-template-columns: 1fr; gap: 2px; text-align: start; }
+  .s-summary-count { display: grid; grid-template-columns: 3ch minmax(0, 1fr); align-items: baseline; gap: 4px; font-size: 9px; line-height: 1; }
+  .s-summary-count b { font-size: 12px; }
+  .s-summary-list .sess { gap: 4px; padding-inline: 4px; }
+}
 .sess { display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 10px; background: rgba(255, 255, 255, .035); border: 1px solid transparent; min-width: 0; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
 .sess:focus-visible { outline: 2px solid var(--accent); }
 .sess .st { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; background: var(--dim); }

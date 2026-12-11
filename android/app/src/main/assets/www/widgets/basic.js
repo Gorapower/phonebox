@@ -970,9 +970,72 @@ W.quotas = {
 
 W.codexbar = W.quotas;
 
+const SESSION_FINISHED = ['completed', 'failed', 'stopped'];
+
 W.sessions = {
   needs: ['work', 'tick'],
-  create(box, { o }) {
+  create(box, { o, at }) {
+    const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
+    // The tool each session comes from: a glyph in Grid and List, and a glyph and name in Summary and details.
+    const toolIcon = (tool) => tool === 't3' ? '◉' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : '◎';
+    const toolTitle = (tool) => tool === 't3' ? 'T3 Code' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : 'Codex';
+    box.style.setProperty('--c', '#d97757');
+
+    if (o.layout === 'summary') {
+      const compact = at.w <= 3 && at.h <= 2;
+      if (compact) box.classList.add('s-summary-compact');
+      const pending = h('div', 'empty', t('sess.waitingData'));
+      const counts = h('div', 's-summary-counts');
+      const list = compact ? null : h('ul', 's-summary-list');
+      if (list) box.append(h('div', 'w-head s-summary-head', h('span', 's-label', t('w.sessions'))));
+      box.append(counts, pending);
+      if (list) box.append(list);
+
+      let lastSessions, actions = [];
+      const fit = () => {
+        const style = getComputedStyle(list);
+        const rowHeight = parseFloat(style.gridAutoRows);
+        const gap = parseFloat(style.rowGap);
+        const capacity = Math.floor((list.clientHeight + gap) / (rowHeight + gap));
+        const shown = Math.min(capacity, actions.length);
+        if (shown === list.childElementCount && (!shown || actions[0] === list.firstElementChild)) return;
+        list.replaceChildren(...actions.slice(0, shown));
+      };
+      const watch = list ? new ResizeObserver(fit) : null;
+      if (watch) watch.observe(list);
+      return {
+        needs: ['work'],
+        update() {
+          const sessions = D.work?.sessions;
+          if (sessions === lastSessions) return;
+          lastSessions = sessions;
+          pending.hidden = !!sessions;
+          const rows = sessions || [];
+          const waiting = rows.filter((s) => s.status === 'waiting');
+          const finished = rows.filter((s) => SESSION_FINISHED.includes(s.status));
+          counts.replaceChildren(...(sessions ? [
+            [rows.filter((s) => s.status === 'busy').length, 'sess.summaryRunning'],
+            [waiting.length, 'sess.summaryInput'],
+            [finished.length, 'sess.summaryFinished'],
+          ].map(([count, label]) => h('div', 's-summary-count', h('b', null, String(count)), h('span', null, t(label)))) : []));
+          if (!list) return;
+          const newest = (a, b) => b.since - a.since;
+          actions = [...waiting.sort(newest), ...finished.sort(newest)].map((s) => {
+            const name = s.project || s.name || s.title;
+            const dot = h('span', 'st');
+            const glyph = h('span', 'tl ' + s.tool, toolIcon(s.tool));
+            dot.setAttribute('aria-hidden', 'true');
+            glyph.setAttribute('aria-hidden', 'true');
+            return h('li', 'sess ' + s.status, dot, glyph,
+              h('span', 'sess-main', h('span', 'sr-only', statusText(s)), h('span', 'nm', name),
+                h('span', 'sess-meta', [toolTitle(s.tool), s.title !== name && s.title].filter(Boolean).join(' · '))));
+          });
+          fit();
+        },
+        destroy() { watch?.disconnect(); },
+      };
+    }
+
     // The WorkBuddy light lives in this widget's own header and only exists while WorkBuddy sessions and task
     // progress are both shared. A grey dot would say "nothing to report", not "this is turned off".
     // Nothing is judged before the first work frame, so the dot is hidden until one arrives: a green dot on a phone
@@ -987,12 +1050,7 @@ W.sessions = {
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
     box.append(head, list);
-    box.style.setProperty('--c', '#d97757');
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
-    const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
-    // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
-    const toolIcon = (tool) => tool === 't3' ? '◉' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : '◎';
-    const toolTitle = (tool) => tool === 't3' ? 'T3 Code' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : 'Codex';
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
@@ -1242,7 +1300,7 @@ W.sessions = {
         sessions.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
         // the statuses that mean a turn is over count together as finished; unknown gets its own
         // fragment so a list of rows never reads as "no open sessions"
-        const done = (counts.completed || 0) + (counts.failed || 0) + (counts.stopped || 0);
+        const done = SESSION_FINISHED.reduce((total, status) => total + (counts[status] || 0), 0);
         sum.textContent = [
           counts.busy + counts.shell ? tpv('{n} working', { n: counts.busy + counts.shell }) : '',
           counts.waiting ? tpv('{n} waiting', { n: counts.waiting }) : '',
