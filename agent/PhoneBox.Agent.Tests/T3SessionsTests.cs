@@ -68,6 +68,7 @@ public sealed class T3SessionsTests
     [InlineData("waiting", ""","waitingForInput":false""", "busy", false)]
     [InlineData("completed", ""","settled":false""", "completed", false)]
     [InlineData("interrupted", "", "stopped", false)]
+    [InlineData("cancelled", "", "stopped", false)]
     [InlineData("failed", "", "failed", false)]
     [InlineData("idle", "", "unknown", false)]
     [InlineData("waiting", "", "busy", true)]
@@ -95,6 +96,8 @@ public sealed class T3SessionsTests
             Thread("archived", "running", ""","archived":true"""),
             Thread("snoozed", "running", ""","snoozed":true"""),
             Thread("settled", "completed", ""","settled":true"""),
+            Thread("settled-failure", "failed", ""","settled":true"""),
+            Thread("settled-stop", "interrupted", ""","settled":true"""),
             Thread("visible", "completed")
         };
         Assert.Equal("t3:visible", Assert.Single(T3Sessions.ParseList("[" + string.Join(",", rows) + "]", "Project", true)).Row.Id);

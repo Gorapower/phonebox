@@ -1246,7 +1246,7 @@ app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
 var stateFrames = new StateFrameCache(() => State(app.Services, null), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 var iosStateFrames = new StateFrameCache(() => State(app.Services, null, includeAndroid: false), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor sessions, GitHubMonitor gh, SpectrumAnalyzer spectrum,
-    IHostApplicationLifetime life, ILogger<Program> log) =>
+    T3Sessions t3Sessions, IHostApplicationLifetime life, ILogger<Program> log) =>
 {
     // Ends when the agent begins to stop, too: the server otherwise waits up to 30 s for this never-ending response
     // before it lets a restart, an update or Quit finish.
@@ -1267,11 +1267,14 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     }
     using var wake = new SemaphoreSlim(0);
     var poked = 0;
+    var workPoked = 0;
     void OnEmit() { try { wake.Release(); } catch (ObjectDisposedException) { } }
     // something the phone shows just changed (see StateSignal): send a state now, not at the next whole second
     void OnPoke() { Volatile.Write(ref poked, 1); OnEmit(); }
+    void OnWork() { if (Interlocked.Exchange(ref workPoked, 1) == 0) OnEmit(); }
     push.Emitted += OnEmit;
     StateSignal.Changed += OnPoke;
+    t3Sessions.Changed += OnWork;
     try
     {
         var seq = push.Seq;
@@ -1294,16 +1297,14 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
                 await ctx.Response.Body.FlushAsync(ct);
                 lastState = now;
             }
-            if (tickDue)
+            var workDue = tickDue && tick++ % 2 == 0;
+            if (Interlocked.Exchange(ref workPoked, 0) != 0 || workDue)
             {
-                if (tick++ % 2 == 0)
-                {
-                    var work = WorkFeed.Build(sessions, gh, configStore.Get().WorkBuddy, WorkBuddyHook.InstalledCached());
-                    var json = JsonSerializer.Serialize(work, opts);
-                    if (json != lastWork) { lastWork = json; await Send("work", work); }
-                }
-                next = (now / 1000 + 1) * 1000; // the next whole second, the same for every stream (see stateFrames)
+                var work = WorkFeed.Build(sessions, gh, configStore.Get().WorkBuddy, WorkBuddyHook.InstalledCached());
+                var json = JsonSerializer.Serialize(work, opts);
+                if (json != lastWork) { lastWork = json; await Send("work", work); }
             }
+            if (tickDue) next = (now / 1000 + 1) * 1000; // the next whole second, the same for every stream (see stateFrames)
             // spectrum frames for a visualizer on screen (SpectrumAnalyzer runs only while a panel asks for it). While
             // capture runs, every open stream gets them, also a second phone without a visualizer: the stream is opened
             // by the app shell and /api/spectrum by the panel, and nothing ties the two together (over USB both phones
@@ -1327,6 +1328,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     {
         push.Emitted -= OnEmit;
         StateSignal.Changed -= OnPoke;
+        t3Sessions.Changed -= OnWork;
         log.LogInformation("live stream closed ({Via})", via);
     }
 });

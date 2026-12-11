@@ -684,6 +684,8 @@ public sealed class T3Config
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Sessions { get; set; }
     [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool AllProjects { get; set; }
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareSessionTitles { get; set; }
     public string[] ProjectFolders { get; set; } = [];
 }
