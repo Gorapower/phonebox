@@ -51,8 +51,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, CodexDetails Details)> _codexDetails = new();
     // the rows and the extra Claude Code folder each was read from (session id -> folder), published together so a
     // conversation is read from the folder that produced its row
-    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs);
-    private volatile Published _pub = new([], new Dictionary<string, string>());
+    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs,
+        int T3ServerPid, HashSet<string> T3Providers);
+    private volatile Published _pub = new([], new Dictionary<string, string>(), 0, []);
     private string? _discoveryRoot;
     private long _nextDiscovery;
     private string[] _candidateFiles = [];
@@ -74,19 +75,28 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// A WorkBuddy row carries its chat title in Name/Project instead of Title, so it is projected back onto
     /// UntitledName here as soon as "Show WorkBuddy session titles" is off, without the two-second wait.
     /// </summary>
-    public IReadOnlyList<AgentSession> Snapshot() => Shown(_pub.Sessions);
+    public IReadOnlyList<AgentSession> Snapshot() => Shown(_pub);
+
+    // The work feed shows one row per T3 thread. Local rules, hooks and process details still use provider metadata.
+    internal IReadOnlyList<AgentSession> WorkSnapshot() => Shown(_pub, hideT3Providers: true);
 
     /// <summary>The sessions (as <see cref="Snapshot"/>) and the extra Claude Code config folder <paramref name="sessionId"/>
     /// runs from (null for ~/.claude and WSL), both from one published read.</summary>
     public (IReadOnlyList<AgentSession> Sessions, string? ClaudeDir) ConversationSource(string sessionId)
     {
         var p = _pub;
-        return (Shown(p.Sessions), p.ExtraDirs.GetValueOrDefault(sessionId));
+        return (Shown(p), p.ExtraDirs.GetValueOrDefault(sessionId));
     }
 
-    private IReadOnlyList<AgentSession> Shown(IReadOnlyList<AgentSession> all)
+    private IReadOnlyList<AgentSession> Shown(Published published, bool hideT3Providers = false)
     {
-        if (t3?.Snapshot() is { Count: > 0 } threads) all = [.. all, .. threads];
+        var all = published.Sessions;
+        if (t3?.Snapshot() is { } t3Snapshot && t3Snapshot.Rows.Count > 0)
+        {
+            if (hideT3Providers && t3Snapshot.ServerPid == published.T3ServerPid && published.T3Providers.Count > 0)
+                all = all.Where(s => !published.T3Providers.Contains(s.Id)).ToArray();
+            all = [.. all, .. t3Snapshot.Rows];
+        }
         if (all.Any(s => s.Tool == "workbuddy") && config?.Get().WorkBuddy.Sessions != true)
             all = all.Where(s => s.Tool != "workbuddy").ToList();
         // A WorkBuddy row keeps its chat title in Name/Project and leaves Title null, so neither
@@ -192,7 +202,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             var cfg = config?.Get();
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
-            _pub = new(list, extraDirs);
+            var t3Pid = t3?.Snapshot().ServerPid ?? 0;
+            var t3Providers = t3Pid == 0 ? [] : await T3ProviderSessions.FindAsync(list, t3Pid, log, ct);
+            _pub = new(list, extraDirs, t3Pid, t3Providers);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
             await Task.Delay(2000, ct);
         }
@@ -1528,7 +1540,7 @@ public static class WorkFeed
     {
         // one published read for both the rows and the progress keyed by them: two Snapshot() calls could answer
         // across a refresh, and a progress entry would then name a row this frame does not carry
-        var rows = AiActivity.Annotate(sessions.Snapshot(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // the Pet: what Claude Code does
+        var rows = AiActivity.Annotate(sessions.WorkSnapshot(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // the Pet: what Claude Code does
         return new
         {
             sessions = rows,

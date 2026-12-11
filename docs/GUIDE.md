@@ -776,12 +776,14 @@ as it is.
 
 To see T3 Code threads in **AI sessions**, turn on **Settings › General › Watch T3 Code threads** and enter the absolute
 project folder paths, one per line. For a renamed project, enter `Project name | /path/to/folder` to use its exact name
-on the widget. PhoneBox uses the installed `t3` command about every 15 seconds while the local T3 Code server is running
+on the widget. PhoneBox uses the installed `t3` command about every 10 seconds while the local T3 Code server is running
 and an enabled page has an AI sessions widget. The widget shows project, model and status. Turn on **Show T3 Code
 thread titles** to share the titles too. Each project shows the running and waiting threads plus up to 50 recent rows.
-Completed rows are threads still waiting for review in T3 Code. On older builds, PhoneBox checks two running threads per
-project per poll. It shows a newly waiting thread as working until its first successful check reports the pending request.
-A Claude Code session started by T3 Code can appear twice because the CLI provides no matching Claude Code session ID or PID.
+Completed rows are threads still waiting for review in T3 Code. When the thread list omits the input flag, PhoneBox
+checks active threads for pending questions and approvals. While the T3 source is active, PhoneBox hides Claude Code
+rows whose process descends from the live T3 Code server. On Unix systems with `lsof`, it applies the same rule to Codex
+rows when the process has the rollout file open for writing. Standalone sessions stay visible. A delegated T3 run gets
+its own row only when the T3 CLI lists it.
 
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
 Turn on **Ask on the phone** in the WorkBuddy section. Enable **Allow WorkBuddy approvals on the phone**
