@@ -308,6 +308,13 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   short name. The status is the one Cline wrote, but a session whose process is gone is not shown as running. Titles are
   read only while **Show Cline session titles on the phone** is also on, and with it
   off no title is kept or sent. Turning the setting off stops the scan and forgets what was read.
+- **T3 Code threads** (off by default; **Settings › General › T3 Code**): while enabled, an AI sessions widget is on
+  an enabled page and the T3 Code server named in `~/.t3/userdata/server-runtime.json` runs, the agent asks the
+  installed `t3` CLI for a short-lived read-only session and reads the server's sidebar over loopback; while that
+  stream is unavailable, it runs `t3 thread list` for each project every 15 seconds instead. Nothing leaves this
+  computer, and T3 Code's database is never read. The phone gets each thread's id, project name, model, times and
+  status, and its title only while **Show T3 Code thread titles** is on. Project paths, messages, questions and
+  approvals stay on the computer.
 - **Pi and Gentle Shell permission prompts** (off by default; **Settings › General › AI coding agent permission
   prompts › Pi**): *Install hook* writes a small Pi extension (`phonebox-approvals.ts`) into the extensions folder of
   each agent folder on this computer that already exists (`~/.pi/agent`, or the folder `PI_CODING_AGENT_DIR` names,

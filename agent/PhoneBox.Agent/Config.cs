@@ -103,6 +103,10 @@ public sealed class AgentConfig
     /// Cline writes in its own data folder; nothing is asked of the network.</summary>
     [JsonPropertyName("cline")]
     public ClineConfig Cline { get; set; } = new();
+    /// <summary>T3 Code threads on the AI sessions widget (off by default), read from the local T3 Code server.</summary>
+    [JsonPropertyName("t3")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<T3Config>))]
+    public T3Config T3 { get; set; } = new();
     /// <summary>Usage stats of the local llama-swap LLM router; off until its address is entered.</summary>
     [JsonConverter(typeof(LlamaSwapSectionJsonConverter))]
     public LlamaSwapConfig LlamaSwap { get; set; } = new();
@@ -863,6 +867,19 @@ public sealed class ClineConfig
     /// <summary>Show each Cline session's title on the phone. The title is the one Cline wrote for the session, or
     /// its first question, so it stays off the phone until you turn it on, like Pi's and Vibe's.</summary>
     public bool ShareSessionTitles { get; set; }
+}
+
+public sealed class T3Config
+{
+    /// <summary>Show T3 Code threads on the AI sessions widget (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show each thread's title on the phone (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+    /// <summary>The projects to show, as <c>/path</c> or <c>Name | /path</c>; empty shows every local project.</summary>
+    [JsonConverter(typeof(LenientStringListJsonConverter))]
+    public List<string> ProjectFolders { get; set; } = [];
 }
 
 /// <summary>WorkBuddy: permission prompts reuse the Claude Code hook protocol (its own settings file),
@@ -1937,6 +1954,8 @@ public sealed partial class ConfigStore(string path)
         c.MiniMaxCode ??= new(); // a hand-edited "minimaxCode": null must not break the session monitor
         c.Hermes ??= new(); // a hand-edited "hermes": null must not break the sessions read
         c.Cline ??= new(); // a hand-edited "cline": null must not break the Cline sessions
+        c.T3 ??= new();
+        c.T3.ProjectFolders = [.. (c.T3.ProjectFolders ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct()];
         c.OpenCode ??= new();
         c.CommandCode ??= new(); // a hand-edited "commandCode": null must not break the session monitor
         c.Bridge ??= new(); // a hand-edited "bridge": null must not break /api/config or the clipboard poll

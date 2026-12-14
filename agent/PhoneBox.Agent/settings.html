@@ -1332,6 +1332,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="cline.shareSessionTitles"> <span data-i18n="s.cline.shareSessionTitles">Show Cline session titles on the phone (Cline writes a title for each session)</span></label>
       </div>
 
+      <div class="card" data-status="t3.sessions" data-area="ai">
+        <h3>T3 Code</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="t3.sessions" aria-labelledby="t3SessionsLabel"><span></span></label> <span id="t3SessionsLabel" data-i18n="s.t3.sessions">Watch T3 Code threads</span></div>
+        <label class="check"><input type="checkbox" data-bind="t3.shareSessionTitles"> <span data-i18n="s.t3.shareSessionTitles">Show T3 Code thread titles</span></label>
+        <div class="field" style="max-width:480px"><label for="t3ProjectFolders" data-i18n="s.t3.projectFolders">Only these project folders, one per line (empty shows every project)</label><textarea id="t3ProjectFolders" rows="3" data-bind="t3.projectFolders" data-type="lines" spellcheck="false"></textarea></div>
+      </div>
+
       <div class="card" data-area="device" id="bridgeCard" style="display:none">
         <h3 data-i18n="s.bridge.title">Phone bridge</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.bridge.hint">Share what you copy between this Mac and the paired phone (off by default). The text goes only to your own phone over the PhoneBox link and is not stored. The PhoneBox app has its own Phone bridge switch, and both must be on.</p>
@@ -1703,6 +1710,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-browser-panel.js"></script>
 <script src="../panel/locale-zz-plugins.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
+<script src="../panel/locale-zz-t3-sessions.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>

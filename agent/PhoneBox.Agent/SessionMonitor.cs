@@ -48,8 +48,9 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
 ///  - Command Code (opt-in): recent sessions from the transcript files under ~/.commandcode/projects
 ///  - Hermes (opt-in): recent sessions from Hermes Agent's read-only SQLite store ($HERMES_HOME/state.db, %LOCALAPPDATA%\hermes on Windows)
 ///  - Cline (opt-in): recent sessions from Cline's own session store (CLINE_SESSION_DATA_DIR or ~/.cline/data/sessions)
+///  - T3 Code (opt-in): threads from the local T3 Code server (<see cref="T3Sessions"/>)
 /// </summary>
-public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null) : BackgroundService
+public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null, T3Sessions? t3 = null) : BackgroundService
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string Cwd, bool AutoReview)> _codexMetadata = new();
@@ -91,6 +92,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 
     private IReadOnlyList<AgentSession> Shown(IReadOnlyList<AgentSession> all)
     {
+        if (t3?.Snapshot() is { Count: > 0 } threads) all = [.. all, .. threads]; // titles already follow the T3 switch
         if (all.Any(s => s.Tool == "workbuddy") && config?.Get().WorkBuddy.Sessions != true)
             all = all.Where(s => s.Tool != "workbuddy").ToList();
         // A WorkBuddy row keeps its chat title in Name/Project and leaves Title null, so neither
@@ -1547,7 +1549,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         catch { return true; }
     }
 
-    private static bool Alive(int pid)
+    internal static bool Alive(int pid)
     {
         try { using var p = Process.GetProcessById(pid); return !p.HasExited; }
         catch { return false; }

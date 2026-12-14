@@ -25,6 +25,17 @@ public sealed class ToolProcessTests
         Assert.Equal("failed", result.Error);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CapsBothStreamsAndTerminatesAnOverflowingProcess(bool stderr)
+    {
+        var pipe = stderr ? "Error" : "Out";
+        var redirect = stderr ? " >&2" : "";
+        var start = Shell($"[Console]::{pipe}.Write('oversized'); Start-Sleep 60", $"printf oversized{redirect}; exec sleep 60");
+        await Assert.ThrowsAsync<InvalidDataException>(() => ToolProcess.RunAsync(start, TimeSpan.FromSeconds(15), default, outputLimit: 8));
+    }
+
     [Fact]
     public async Task ItsPipesAreClosedWhenItReturns()
     {

@@ -167,6 +167,7 @@ AddMonitor<MediaMonitor>(builder.Services);
 AddMonitor<QuotaMonitor>(builder.Services);
 AddMonitor<LlamaSwapMonitor>(builder.Services);
 AddMonitor<ProcessMonitor>(builder.Services);
+AddMonitor<T3Sessions>(builder.Services);
 AddMonitor<SessionMonitor>(builder.Services);
 AddMonitor<OpenCodeApprovals>(builder.Services);
 AddMonitor<VibeApprovals>(builder.Services);
@@ -1388,7 +1389,7 @@ app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
 var stateFrames = new StateFrameCache(() => State(app.Services, null), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 var iosStateFrames = new StateFrameCache(() => State(app.Services, null, includeAndroid: false), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor sessions, GitHubMonitor gh, SpectrumAnalyzer spectrum,
-    IHostApplicationLifetime life, ILogger<Program> log) =>
+    T3Sessions t3, IHostApplicationLifetime life, ILogger<Program> log) =>
 {
     // Ends when the agent begins to stop, too: the server otherwise waits up to 30 s for this never-ending response
     // before it lets a restart, an update or Quit finish.
@@ -1426,8 +1427,12 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
         if (!StillAuthorized()) try { linked.Cancel(); } catch (ObjectDisposedException) { }
         OnEmit();
     }
+    // a T3 Code thread changed: send the work frame now rather than on the next two-second round
+    var workPoked = 0;
+    void OnWork() { if (Interlocked.Exchange(ref workPoked, 1) == 0) OnEmit(); }
     push.Emitted += OnEmit;
     StateSignal.Changed += OnPoke;
+    t3.Changed += OnWork;
     try
     {
         var seq = push.Seq;
@@ -1456,17 +1461,14 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
                 }
                 lastState = now;
             }
-            if (tickDue)
+            if (Interlocked.Exchange(ref workPoked, 0) != 0 | (tickDue && tick++ % 2 == 0))
             {
-                if (tick++ % 2 == 0)
-                {
-                    var cfg = configStore.Get();
-                    var work = WorkFeed.Build(sessions, gh, cfg.WorkBuddy, WorkBuddyHook.InstalledCached(), hermes: cfg.Hermes);
-                    var json = JsonSerializer.Serialize(work, opts);
-                    if (json != lastWork) { lastWork = json; await Send("work", work); }
-                }
-                next = (now / 1000 + 1) * 1000; // the next whole second, the same for every stream (see stateFrames)
+                var cfg = configStore.Get();
+                var work = WorkFeed.Build(sessions, gh, cfg.WorkBuddy, WorkBuddyHook.InstalledCached(), hermes: cfg.Hermes);
+                var json = JsonSerializer.Serialize(work, opts);
+                if (json != lastWork) { lastWork = json; await Send("work", work); }
             }
+            if (tickDue) next = (now / 1000 + 1) * 1000; // the next whole second, the same for every stream (see stateFrames)
             // spectrum frames for a visualizer on screen (SpectrumAnalyzer runs only while a panel asks for it). While
             // capture runs, every open stream gets them, also a second phone without a visualizer: the stream is opened
             // by the app shell and /api/spectrum by the panel, and nothing ties the two together (over USB both phones
@@ -1490,6 +1492,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     {
         push.Emitted -= OnEmit;
         StateSignal.Changed -= OnPoke;
+        t3.Changed -= OnWork;
         log.LogInformation("live stream closed ({Via})", via);
         // the phone lost its USB link: its adb reverse rule may be gone, so the next adb round asks for it again (#1620)
         if (via == "USB" && !life.ApplicationStopping.IsCancellationRequested) adbReverse.Recheck();
