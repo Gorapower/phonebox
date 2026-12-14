@@ -999,9 +999,59 @@ W.quotas = {
 
 W.codexbar = W.quotas;
 
+// The Summary layout (#1580): the three counts, then by name only the sessions that need action (needs input first,
+// then finished, newest first), as many whole rows as fit. Counts only at the smallest size; nothing is tappable.
+function sessionsSummary(box, at, statusText, toolIcon, toolTitle) {
+  const compact = at.w <= 3 && at.h <= 2;
+  box.classList.toggle('s-summary-compact', compact);
+  const pending = h('div', 'empty', t('sess.waitingData'));
+  const counts = h('div', 's-summary-counts');
+  const list = compact ? null : h('ul', 's-summary-list');
+  box.replaceChildren(...(list ? [h('div', 'w-head s-summary-head', h('span', 's-label', t('w.sessions'))), counts, pending, list] : [counts, pending]));
+  let lastSessions, actions = [];
+  const fit = () => {
+    const style = getComputedStyle(list);
+    const gap = parseFloat(style.rowGap);
+    const shown = Math.min(actions.length, Math.floor((list.clientHeight + gap) / (parseFloat(style.gridAutoRows) + gap)));
+    if (shown !== list.childElementCount || (shown && actions[0] !== list.firstElementChild)) list.replaceChildren(...actions.slice(0, shown));
+  };
+  const watch = list && typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+  if (watch) watch.observe(list);
+  return {
+    needs: ['work'],
+    update() {
+      const sessions = D.work?.sessions;
+      if (sessions === lastSessions) return;
+      lastSessions = sessions;
+      pending.hidden = !!sessions;
+      const rows = sessions || [];
+      const newest = (a, b) => b.since - a.since;
+      const waiting = rows.filter((s) => s.status === 'waiting').sort(newest);
+      const finished = rows.filter((s) => s.status === 'completed' || s.status === 'failed' || s.status === 'stopped').sort(newest);
+      // running counts busy and shell, as the Grid header's "working" does
+      counts.replaceChildren(...(sessions ? [
+        [rows.filter((s) => s.status === 'busy' || s.status === 'shell').length, 'sess.summaryRunning'],
+        [waiting.length, 'sess.summaryInput'], [finished.length, 'sess.summaryFinished'],
+      ].map(([n, label]) => h('div', 's-summary-count', h('b', null, String(n)), h('span', null, t(label)))) : []));
+      if (!list) return;
+      actions = [...waiting, ...finished].map((s) => {
+        // the title only when the tool's own title switch let the agent send it, as in Grid
+        const name = s.project || s.name || s.title;
+        const dot = h('span', 'st'), glyph = h('span', 'tl ' + s.tool, toolIcon(s.tool));
+        dot.setAttribute('aria-hidden', 'true');
+        glyph.setAttribute('aria-hidden', 'true');
+        return h('li', 'sess ' + s.status, dot, glyph, h('span', 'sess-main', h('span', 'sr-only', statusText(s)),
+          h('span', 'nm', name), h('span', 'sess-meta', [toolTitle(s.tool), s.title !== name && s.title].filter(Boolean).join(' · '))));
+      });
+      fit();
+    },
+    destroy() { watch?.disconnect(); },
+  };
+}
+
 W.sessions = {
   needs: ['work', 'tick'],
-  create(box, { o }) {
+  create(box, { o, at }) {
     // The WorkBuddy light lives in this widget's own header and only exists while WorkBuddy sessions and task
     // progress are both shared. A grey dot would say "nothing to report", not "this is turned off".
     // Nothing is judged before the first work frame, so the dot is hidden until one arrives: a green dot on a phone
@@ -1023,6 +1073,7 @@ W.sessions = {
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
     const toolIcon = (tool) => tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 't3' ? '◉' : '◎';
     const toolTitle = (tool) => tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 't3' ? 'T3 Code' : 'Codex';
+    if (o.layout === 'summary') return sessionsSummary(box, at, statusText, toolIcon, toolTitle);
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
