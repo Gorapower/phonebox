@@ -9,7 +9,7 @@ internal sealed class T3ShellProjection(string[] folders, bool titles)
     private sealed record Thread(string Id, string ProjectId, string? Model, string? Title, string Status,
         bool Active, bool Hidden, bool Settled, bool Archived, string? Parent, string? Delegator, bool SideChat,
         string? Request, bool UserOnly, bool Plan, long Asked, long Snoozed, long WakeAt, long Created,
-        long Requested, long Started, long Ended);
+        long Requested, long Started, long Ended, string? Worktree);
 
     private readonly Dictionary<string, Project> _projects = [];
     private readonly Dictionary<string, Thread> _threads = [];
@@ -120,6 +120,17 @@ internal sealed class T3ShellProjection(string[] folders, bool titles)
         return (rows.ToArray(), wakeAt);
     }
 
+    /// <summary>Whether a session working in <paramref name="folder"/> belongs to a listed project: its root, or the
+    /// worktree of one of its threads. A worktree is matched by its name, which T3 Code makes unique per thread, because
+    /// the session may see the folder through a link that T3 Code does not.</summary>
+    internal bool Shows(string folder)
+    {
+        folder = NormalizeFolder(folder);
+        return _selected.ContainsKey(folder) || _threads.Values.Any(t => t.Worktree is { } w
+            && FolderComparer.Equals(Path.GetFileName(w), Path.GetFileName(folder))
+            && _projects.GetValueOrDefault(t.ProjectId)?.Folder is { } root && _selected.ContainsKey(root));
+    }
+
     private void UpsertProject(JsonElement project)
     {
         var id = Required(project, "id");
@@ -162,7 +173,8 @@ internal sealed class T3ShellProjection(string[] folders, bool titles)
             kind == "auth_refresh" ? null : kind, userAction || Flag(request, "userOnly"),
             !active && Str(thread, "interactionMode") == "plan" && Flag(thread, "hasActionableProposedPlan"),
             asked, Date(thread, "snoozedAt"), Date(thread, "snoozedUntil"), Date(thread, "createdAt"),
-            Date(thread, "latestRunRequestedAt"), Date(thread, "latestRunStartedAt"), Date(thread, "latestRunCompletedAt"));
+            Date(thread, "latestRunRequestedAt"), Date(thread, "latestRunStartedAt"), Date(thread, "latestRunCompletedAt"),
+            Str(thread, "worktreePath") is { } worktree ? NormalizeFolder(worktree) : null);
     }
 
     // Shared with the CLI fallback and linked computers: a missing or mistyped field reads as absent.

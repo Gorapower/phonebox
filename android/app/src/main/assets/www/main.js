@@ -1682,7 +1682,9 @@ export function notifyTransitions(sessions, changes = null) {
   for (const s of sessions) {
     const before = prevStatus.get(s.id);
     let codexFinished = false;
-    const becameIdle = (before === 'busy' || before === 'shell') && s.status === 'idle';
+    // a T3 Code thread ends as completed or stopped, and stands in for the Claude Code or Codex row the feed hides
+    const becameIdle = (before === 'busy' || before === 'shell')
+      && (s.status === 'idle' || (s.tool === 't3' && (s.status === 'completed' || s.status === 'stopped')));
     if (s.tool === 'codex') {
       // Older agents report the latest outcome and activity time only. Remember an
       // announced completion so an agent update cannot announce it again.
@@ -1718,7 +1720,7 @@ export function notifyTransitions(sessions, changes = null) {
       // reads as a failure (the error buzz and toast, shown like a waiting prompt even with the
       // finish toast off), and a feed that went quiet (unknown) says nothing: the row's STALE badge
       // shows it, and a lost feed is not a finished turn.
-      else if (s.tool === 'workbuddy' && before === 'busy' && s.status === 'failed') {
+      else if ((s.tool === 'workbuddy' || s.tool === 't3') && before === 'busy' && s.status === 'failed') {
         buzz('0,90,90,90,90,160');
         toast(t('sess.failed'), 'err', s.name);
       } else if (s.tool === 'workbuddy' && before === 'busy' && (s.status === 'completed' || s.status === 'stopped')) {

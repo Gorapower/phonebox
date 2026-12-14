@@ -97,6 +97,25 @@ public sealed class T3ShellProjectionTests
     }
 
     [Fact]
+    public void KnowsTheFoldersOfListedProjectsAndOfTheirThreadWorktrees()
+    {
+        string Temp(string name) => Path.Combine(Path.GetTempPath(), name);
+        JsonElement Run(string id, string project, string worktree) => JsonSerializer.SerializeToElement(new
+        {
+            id, projectId = project, status = "running", lineage = new { }, worktreePath = worktree
+        });
+        var projection = new T3ShellProjection([Temp("app")], false);
+        projection.Apply(Snapshot([Project("app", "App", Temp("app")), Project("other", "Other", Temp("other"))],
+            [Run("a", "app", Temp("app-worktree") + Path.DirectorySeparatorChar), Run("o", "other", Temp("other-worktree"))]));
+
+        Assert.True(projection.Shows(Temp("app")));
+        Assert.True(projection.Shows(Temp("app-worktree")));
+        Assert.True(projection.Shows(Path.Combine(Temp("linked"), "app-worktree"))); // the same worktree through a link
+        Assert.False(projection.Shows(Temp("other-worktree")));
+        Assert.False(projection.Shows(Temp("other")));
+    }
+
+    [Fact]
     public void RechecksSnoozeAtItsExpiryAndRejectsUnknownSnapshotSchemas()
     {
         const string wake = "2026-12-12T00:00:00Z";

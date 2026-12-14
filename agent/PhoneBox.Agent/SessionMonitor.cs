@@ -29,7 +29,13 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
     string? Outcome = null, string? LastTool = null, string? Title = null,
     long? Heartbeat = null, bool? Recent = null, long? CodexCompletedAt = null, string? UntitledName = null,
     string? Activity = null,
-    long? ActivityId = null);
+    long? ActivityId = null)
+{
+    /// <summary>A Codex rollout that T3 Code started (its first record says so); never sent anywhere.</summary>
+    internal bool FromT3 { get; init; }
+    /// <summary>The folder the session works in, for the T3 Code check above; never sent anywhere.</summary>
+    internal string? Folder { get; init; }
+}
 
 /// <summary>
 /// Watches running AI coding sessions (local and read-only):
@@ -53,11 +59,13 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
 public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null, T3Sessions? t3 = null) : BackgroundService
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string Cwd, bool AutoReview)> _codexMetadata = new();
+    private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string Cwd, bool AutoReview, bool FromT3)> _codexMetadata = new();
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, CodexDetails Details)> _codexDetails = new();
     // the rows and the extra Claude Code folder each was read from (session id -> folder), published together so a
     // conversation is read from the folder that produced its row
-    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs);
+    // T3Hidden: the Claude Code and Codex rows of threads that T3 Code runs, while T3 Code's server T3Pid is watched
+    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs,
+        int T3Pid = 0, IReadOnlySet<string>? T3Hidden = null);
     private volatile Published _pub = new([], new Dictionary<string, string>());
     private string? _discoveryRoot;
     private long _nextDiscovery;
@@ -81,6 +89,15 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// UntitledName here as soon as "Show WorkBuddy session titles" is off, without the two-second wait.
     /// </summary>
     public IReadOnlyList<AgentSession> Snapshot() => Shown(_pub.Sessions);
+
+    /// <summary>The sessions for the phone's work feed: a thread T3 Code runs shows once, as its T3 Code row. Rules,
+    /// hooks and the details panel keep using <see cref="Snapshot"/>, which still has the provider's row.</summary>
+    internal IReadOnlyList<AgentSession> WorkSnapshot()
+    {
+        var p = _pub;
+        return Shown(p.T3Hidden is { Count: > 0 } hidden && t3?.ServerPid == p.T3Pid
+            ? p.Sessions.Where(s => !hidden.Contains(s.Id)).ToList() : p.Sessions);
+    }
 
     /// <summary>The sessions (as <see cref="Snapshot"/>) and the extra Claude Code config folder <paramref name="sessionId"/>
     /// runs from (null for ~/.claude and WSL), both from one published read.</summary>
@@ -254,7 +271,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             var cfg = config?.Get();
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
-            _pub = new(list, extraDirs);
+            var t3Pid = t3?.ServerPid ?? 0;
+            _pub = new(list, extraDirs, t3Pid, t3Pid == 0 ? null : list.Where(s => (s.FromT3 || s is { Tool: "claude", Pid: { } pid }
+                && T3Sessions.IsProvider(pid, t3Pid, ProcessMonitor.ParentPid, ProcessMonitor.ReadArgs)) && t3!.Covers(s.Folder))
+                .Select(s => s.Id).ToHashSet());
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
             await Task.Delay(2000, ct);
         }
@@ -976,7 +996,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     Since: Long(r, "statusUpdatedAt") ?? Long(r, "updatedAt") ?? 0,
                     StartedAt: Long(r, "startedAt") ?? 0,
                     Pid: linuxAlive is null ? pid : null,
-                    Title: titles ? ClaudeTitle(claudeDir, r, cwd, name, project) : null);
+                    Title: titles ? ClaudeTitle(claudeDir, r, cwd, name, project) : null) { Folder = cwd };
             }
             catch { /* file was being written: retry on the next pass */ }
             if (s is not null) yield return s;
@@ -1087,12 +1107,12 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // A replaced review can grow too. Recheck its first record before continuing to hide it.
                 if (!hasMetadata || (metadataStampChanged && (metadata.AutoReview || f.Length <= metadata.Length)))
                 {
-                    var (cwd, autoReview) = ReadCodexMetadata(f.FullName);
-                    metadata = (f.LastWriteTimeUtc, f.Length, cwd, autoReview);
+                    var (cwd, autoReview, fromT3) = ReadCodexMetadata(f.FullName);
+                    metadata = (f.LastWriteTimeUtc, f.Length, cwd, autoReview, fromT3);
                     if (!autoReview && cwd.Length == 0) _codexMetadata.TryRemove(f.FullName, out _);
                 }
                 if (metadata.AutoReview || metadata.Cwd.Length > 0)
-                    _codexMetadata[f.FullName] = (f.LastWriteTimeUtc, f.Length, metadata.Cwd, metadata.AutoReview);
+                    _codexMetadata[f.FullName] = (f.LastWriteTimeUtc, f.Length, metadata.Cwd, metadata.AutoReview, metadata.FromT3);
                 // Internal approval reviews have their own lifecycle events.
                 if (metadata.AutoReview) continue;
                 var details = unchanged
@@ -1116,7 +1136,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     LastInputTokens: details.LastInputTokens, ContextWindow: details.ContextWindow,
                     TurnStartedAt: details.TurnStartedAt, Outcome: details.Lifecycle switch
                     { "task_complete" => "completed", "task_failed" => "failed", "turn_aborted" => "aborted", _ => null },
-                    LastTool: details.LastTool, CodexCompletedAt: details.CompletedAt);
+                    LastTool: details.LastTool, CodexCompletedAt: details.CompletedAt) { FromT3 = metadata.FromT3, Folder = metadata.Cwd };
             }
             catch { }
             if (s is not null) yield return s;
@@ -1126,8 +1146,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     // the first record carries the base instructions and tool definitions, so it can be far longer than one read
     private const int MaxCodexMetaBytes = 4 * 1024 * 1024;
 
-    /// <summary>The project folder and review marker from a rollout's first record; "" while that record is still being written.</summary>
-    private static (string Cwd, bool AutoReview) ReadCodexMetadata(string path)
+    /// <summary>The project folder, review marker and T3 Code origin from a rollout's first record; "" while that record is still being written.</summary>
+    private static (string Cwd, bool AutoReview, bool FromT3) ReadCodexMetadata(string path)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var buf = new byte[64 * 1024];
@@ -1136,30 +1156,30 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         {
             if (len == buf.Length)
             {
-                if (buf.Length >= MaxCodexMetaBytes) return ("", false);
+                if (buf.Length >= MaxCodexMetaBytes) return ("", false, false);
                 Array.Resize(ref buf, Math.Min(buf.Length * 2, MaxCodexMetaBytes));
             }
             var n = fs.Read(buf, len, buf.Length - len);
-            if (n <= 0) return ("", false); // no complete record yet: the next poll reads it again
+            if (n <= 0) return ("", false, false); // no complete record yet: the next poll reads it again
             nl = Array.IndexOf(buf, (byte)'\n', len, n);
             len += n;
         }
         var record = buf.AsMemory(0, nl);
         // JsonDocument.Parse on bytes refuses a UTF-8 BOM (a StreamReader used to drop it)
         if (record.Span.StartsWith("﻿"u8)) record = record[3..];
-        if (record.IsEmpty) return ("", false);
+        if (record.IsEmpty) return ("", false, false);
         try
         {
             using var doc = JsonDocument.Parse(record);
             if (!doc.RootElement.TryGetProperty("payload", out var p) || p.ValueKind != JsonValueKind.Object)
-                return ("", false);
+                return ("", false, false);
             var autoReview = Str(p, "thread_source") == "guardian_review"
                 || (p.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.Object
                     && source.TryGetProperty("subagent", out var subagent)
                     && Str(subagent, "other") == "guardian");
-            return (Str(p, "cwd") ?? "", autoReview);
+            return (Str(p, "cwd") ?? "", autoReview, Str(p, "originator") == "T3 Code");
         }
-        catch (JsonException) { return ("", false); }
+        catch (JsonException) { return ("", false, false); }
     }
 
     private sealed record CodexDetails(string? Model, string? Effort, long? TotalTokens, long? InputTokens,
@@ -1590,7 +1610,7 @@ public static class WorkFeed
     {
         // one published read for both the rows and the progress keyed by them: two Snapshot() calls could answer
         // across a refresh, and a progress entry would then name a row this frame does not carry
-        var rows = AiActivity.Annotate(sessions.Snapshot(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // the Pet: what Claude Code does
+        var rows = AiActivity.Annotate(sessions.WorkSnapshot(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()); // the Pet: what Claude Code does
         return new
         {
             sessions = rows,

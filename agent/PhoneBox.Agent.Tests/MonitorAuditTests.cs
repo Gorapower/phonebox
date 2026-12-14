@@ -205,7 +205,7 @@ public sealed class MonitorAuditTests : IDisposable
         {
             var file = Path.Combine(_dir, $"rollout-{Guid.NewGuid():N}.jsonl");
             File.WriteAllBytes(file, content);
-            return ((ValueTuple<string, bool>)readCwd.Invoke(null, [file])!).Item1;
+            return ((ValueTuple<string, bool, bool>)readCwd.Invoke(null, [file])!).Item1;
         }
         static byte[] Utf8(string s) => Encoding.UTF8.GetBytes(s);
         const string Meta = """{"type":"session_meta","payload":{"cwd":"/work/demo","instructions":"__PAD__"}}""";

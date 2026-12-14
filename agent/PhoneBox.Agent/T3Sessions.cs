@@ -25,6 +25,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     private sealed record Watch(LiveServer Server, string Folders, bool Titles);
     private volatile T3LiveShell? _live;
     private volatile AgentSession[] _polled = [];
+    private volatile int _serverPid;
+    private volatile bool _pollOk;
     internal event Action? Changed;
 
     internal sealed record Project(string Selector, string Name)
@@ -53,6 +55,27 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         return ShareTitles(_live?.Rows ?? _polled, cfg.T3.ShareSessionTitles);
     }
 
+    /// <summary>The live T3 Code server's pid while its threads reach the phone, otherwise 0.</summary>
+    internal int ServerPid => Wanted(config.Get()) && (_live?.Rows is not null || _pollOk) ? _serverPid : 0;
+
+    /// <summary>Whether a session working in <paramref name="folder"/> has a T3 Code row to stand in for it: always
+    /// with an empty folder list, otherwise only in a listed project's folder or worktree, which the stream knows.</summary>
+    internal bool Covers(string? folder) => config.Get().T3.ProjectFolders.All(f => Project.Parse(f) is null)
+        || (folder is not null && _live?.Shows(folder) == true);
+
+    /// <summary>
+    /// A Claude Code session that T3 Code runs for one of its threads: a descendant of the live server started in
+    /// stream-json mode. The thread list carries no provider pid or session id, but the process table is exact; a
+    /// claude typed into one of T3 Code's own terminals is not started that way and keeps its own row.
+    /// </summary>
+    internal static bool IsProvider(int pid, int serverPid, Func<int, int?> parentPid, Func<int, string?> args)
+    {
+        var seen = new HashSet<int>();
+        for (var at = pid; serverPid > 0 && at > 0 && at != serverPid && seen.Add(at);)
+            if ((at = parentPid(at) ?? 0) == serverPid) return args(pid)?.Contains("stream-json", StringComparison.Ordinal) == true;
+        return false;
+    }
+
     internal static IReadOnlyList<AgentSession> ShareTitles(IReadOnlyList<AgentSession> rows, bool share) =>
         share ? rows : rows.Select(row => row.Title is null ? row : row with { Title = null }).ToArray();
 
@@ -77,6 +100,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                 {
                     await StopAsync();
                     watch = wanted;
+                    _serverPid = watch?.Server.Pid ?? 0;
                     if (watch is not null)
                     {
                         stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -97,6 +121,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                         poll = null;
                         backoff = rows is null ? Math.Min(backoff * 2, MaxBackoffMs) : IntervalMs;
                         nextPoll = now + backoff;
+                        _pollOk = rows is not null;
                         if (rows is not null && live.Rows is null) { _polled = rows; NotifyChanged(); }
                     }
                     if (live.Rows is not null)
@@ -123,6 +148,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         {
             _live = null;
             _polled = [];
+            _pollOk = false;
             if (stop is null) return;
             await stop.CancelAsync();
             try { await Task.WhenAll(liveRun ?? Task.CompletedTask, poll ?? Task.CompletedTask); }

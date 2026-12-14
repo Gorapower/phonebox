@@ -134,6 +134,35 @@ public sealed class T3SessionsTests
     }
 
     [Fact]
+    public void AProviderIsAStreamJsonDescendantOfTheLiveServer()
+    {
+        var parents = new Dictionary<int, int?> { [20] = 10, [30] = 20, [40] = 1, [60] = 70, [70] = 60 };
+        string Args(int pid) => pid == 20 ? "--verbose" : "--output-format stream-json --verbose";
+        bool Provider(int pid, int server) => T3Sessions.IsProvider(pid, server, p => parents.GetValueOrDefault(p), Args);
+
+        Assert.True(Provider(30, 10));
+        Assert.False(Provider(20, 10)); // claude typed into a T3 Code terminal
+        Assert.False(Provider(30, 0));
+        Assert.False(Provider(30, 99));
+        Assert.False(Provider(10, 10));
+        Assert.False(Provider(40, 10));
+        Assert.False(Provider(60, 10)); // a parent loop ends
+
+        // With a folder list, only the stream knows which folders stand for a listed project: the CLI fallback hides nothing.
+        foreach (var (json, folder, covered) in new[] { ("""{"t3":{}}""", "/other", true), ("""{"t3":{"projectFolders":["work/app"]}}""", "/other", true),
+            ("""{"t3":{"projectFolders":["/work/app"]}}""", "/work/app", false) })
+        {
+            var store = new ConfigStore(Path.Combine(Path.GetTempPath(), "pb-t3-" + Guid.NewGuid() + ".json"));
+            try
+            {
+                File.WriteAllText(store.Path, json);
+                Assert.Equal(covered, new T3Sessions(store, NullLogger<T3Sessions>.Instance).Covers(folder));
+            }
+            finally { File.Delete(store.Path); }
+        }
+    }
+
+    [Fact]
     public void FindsTheCliBehindBothWindowsLaunchers()
     {
         var root = Directory.CreateTempSubdirectory("pb-t3-cli-").FullName;

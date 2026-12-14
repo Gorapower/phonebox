@@ -14,6 +14,8 @@ internal sealed class T3LiveShell(string[] folders, bool titles, Action changed)
     private long _wakeAt = long.MaxValue;
     /// <summary>The sidebar rows, or null while the stream is down and the CLI fallback should poll.</summary>
     internal AgentSession[]? Rows => _rows;
+
+    internal bool Shows(string folder) { lock (_gate) return _rows is not null && _projection.Shows(folder); }
     /// <summary>The server's projects, read after a failed stream when no folders are listed.</summary>
     internal T3Sessions.Project[]? FallbackProjects { get; private set; }
 

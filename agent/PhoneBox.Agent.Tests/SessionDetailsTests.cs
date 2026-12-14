@@ -21,6 +21,14 @@ public sealed class SessionDetailsTests : IDisposable
         JsonSerializer.Serialize(new { type, timestamp = at ?? DateTimeOffset.UtcNow, payload }) + "\n";
 
     [Fact]
+    public void ARolloutThatT3CodeStartedIsMarkedFromItsFirstRecord()
+    {
+        File.WriteAllText(Rollout(), Line("session_meta", new { cwd = "/work/project", originator = "T3 Code" }));
+        File.WriteAllText(Rollout(1), Line("session_meta", new { cwd = "/work/project", originator = "codex_cli_rs" }));
+        Assert.Equal([false, true], _monitor.ReadCodex(_root).Select(s => s.FromT3).Order());
+    }
+
+    [Fact]
     public void ResumedSessionIsFoundInAnOldDirectory()
     {
         var file = Rollout(40);

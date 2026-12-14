@@ -1094,7 +1094,9 @@ it runs `t3 thread list` every 15 seconds instead, waiting up to 2 minutes after
 question from work shows a running thread as unknown. Leave the folder list empty for every project, or list the
 project folders to show, one per line, as `/path` or `Name | /path`. Titles reach the phone only with **Show T3 Code
 thread titles** on. Nothing runs while the switch is off, no AI sessions widget is on an enabled page, or no T3 Code
-server runs.
+server runs. A thread T3 Code runs through Claude Code or Codex shows once, as its T3 Code row: the widget hides the
+Claude Code session the T3 Code server started for it (a `claude` typed into a T3 Code terminal keeps its own row) and
+the Codex session whose first record names T3 Code. Rules and hooks still see both.
 
 The llama-swap stats widget (opt-in: **Settings › General › llama-swap stats**, off by default) shows the local
 [llama-swap](https://github.com/mostlygeek/llama-swap) router: which models are currently loaded, the requests in
