@@ -1096,7 +1096,9 @@ project folders to show, one per line, as `/path` or `Name | /path`. Titles reac
 thread titles** on. Nothing runs while the switch is off, no AI sessions widget is on an enabled page, or no T3 Code
 server runs. A thread T3 Code runs through Claude Code or Codex shows once, as its T3 Code row: the widget hides the
 Claude Code session the T3 Code server started for it (a `claude` typed into a T3 Code terminal keeps its own row) and
-the Codex session whose first record names T3 Code. Rules and hooks still see both.
+the Codex session whose first record names T3 Code. Rules and hooks still see both. **Include projects on linked T3
+computers** (off by default) adds the threads of the computers already linked in T3 Code: the local T3 Code server
+reads them over its own links, and PhoneBox asks it every 15 seconds.
 
 The llama-swap stats widget (opt-in: **Settings › General › llama-swap stats**, off by default) shows the local
 [llama-swap](https://github.com/mostlygeek/llama-swap) router: which models are currently loaded, the requests in

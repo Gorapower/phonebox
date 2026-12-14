@@ -22,8 +22,9 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
         ? home : Path.Combine(UserHome, ".t3");
     private static readonly string RuntimeFile = Path.Combine(T3Home, "userdata", "server-runtime.json");
     internal sealed record LiveServer(int Pid, Uri Origin);
-    private sealed record Watch(LiveServer Server, string Folders, bool Titles);
+    private sealed record Watch(LiveServer Server, string Folders, bool Titles, bool Linked);
     private volatile T3LiveShell? _live;
+    private volatile T3LinkedSessions? _linked;
     private volatile AgentSession[] _polled = [];
     private volatile int _serverPid;
     private volatile bool _pollOk;
@@ -52,7 +53,9 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
     {
         var cfg = config.Get();
         if (!Wanted(cfg)) return [];
-        return ShareTitles(_live?.Rows ?? _polled, cfg.T3.ShareSessionTitles);
+        IReadOnlyList<AgentSession> rows = _live?.Rows ?? _polled;
+        if (cfg.T3.LinkedEnvironments && _linked?.Rows is { Length: > 0 } remote) rows = [.. rows, .. remote];
+        return ShareTitles(rows, cfg.T3.ShareSessionTitles);
     }
 
     /// <summary>The live T3 Code server's pid while its threads reach the phone, otherwise 0.</summary>
@@ -95,7 +98,8 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
             {
                 var cfg = config.Get();
                 var server = Wanted(cfg) ? ReadLiveServer(RuntimeFile, SessionMonitor.Alive) : null;
-                var wanted = server is null ? null : new Watch(server, string.Join('\n', cfg.T3.ProjectFolders), cfg.T3.ShareSessionTitles);
+                var wanted = server is null ? null : new Watch(server, string.Join('\n', cfg.T3.ProjectFolders),
+                    cfg.T3.ShareSessionTitles, cfg.T3.LinkedEnvironments);
                 if (wanted != watch)
                 {
                     await StopAsync();
@@ -106,7 +110,9 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
                         stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         var shell = new T3LiveShell([.. cfg.T3.ProjectFolders], watch.Titles, NotifyChanged);
                         _live = shell;
-                        liveRun = shell.RunAsync(watch.Server.Origin, RunCliAsync, log, stop.Token);
+                        _linked = watch.Linked ? new(watch.Titles, NotifyChanged, log) : null;
+                        liveRun = Task.WhenAll(shell.RunAsync(watch.Server.Origin, RunCliAsync, log, stop.Token),
+                            _linked?.RunAsync(watch.Server.Origin, RunCliAsync, stop.Token) ?? Task.CompletedTask);
                         (started, nextPoll, backoff) = (Environment.TickCount64, 0, IntervalMs);
                     }
                     NotifyChanged();
@@ -146,9 +152,7 @@ public sealed class T3Sessions(ConfigStore config, ILogger<T3Sessions> log) : Ba
 
         async Task StopAsync()
         {
-            _live = null;
-            _polled = [];
-            _pollOk = false;
+            (_live, _linked, _polled, _pollOk) = (null, null, [], false);
             if (stop is null) return;
             await stop.CancelAsync();
             try { await Task.WhenAll(liveRun ?? Task.CompletedTask, poll ?? Task.CompletedTask); }

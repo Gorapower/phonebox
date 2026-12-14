@@ -877,6 +877,9 @@ public sealed class T3Config
     /// <summary>Show each thread's title on the phone (off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Also show the threads of the computers linked in T3 Code (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool LinkedEnvironments { get; set; }
     /// <summary>The projects to show, as <c>/path</c> or <c>Name | /path</c>; empty shows every local project.</summary>
     [JsonConverter(typeof(LenientStringListJsonConverter))]
     public List<string> ProjectFolders { get; set; } = [];

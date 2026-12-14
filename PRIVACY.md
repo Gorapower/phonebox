@@ -314,7 +314,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   stream is unavailable, it runs `t3 thread list` for each project every 15 seconds instead. Nothing leaves this
   computer, and T3 Code's database is never read. The phone gets each thread's id, project name, model, times and
   status, and its title only while **Show T3 Code thread titles** is on. Project paths, messages, questions and
-  approvals stay on the computer.
+  approvals stay on the computer. **Include projects on linked T3 computers** (off by default) also asks the local T3
+  Code server, with a second short-lived read-only session, for the threads of the computers linked in T3 Code every
+  15 seconds; T3 Code reaches them over its own links, and PhoneBox still connects only to loopback.
 - **Pi and Gentle Shell permission prompts** (off by default; **Settings › General › AI coding agent permission
   prompts › Pi**): *Install hook* writes a small Pi extension (`phonebox-approvals.ts`) into the extensions folder of
   each agent folder on this computer that already exists (`~/.pi/agent`, or the folder `PI_CODING_AGENT_DIR` names,
