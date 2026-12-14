@@ -121,6 +121,9 @@ public sealed class T3SessionsTests
         Assert.Null(await monitor.PollAsync(projects[1..], false, Run, default));
     }
 
+    // A folder entry must be fully qualified, which "/work/app" is not on Windows.
+    private static readonly string AppFolder = OperatingSystem.IsWindows() ? @"C:\work\app" : "/work/app";
+
     [Fact]
     public void ParsesTheServersProjectsForTheFallback()
     {
@@ -129,7 +132,7 @@ public sealed class T3SessionsTests
                          {"id":"gone","title":"Gone","deletedAt":"2026-12-11T00:00:00Z"},{"id":"--help","title":"Invalid"}]}
             """);
         Assert.Equal(new T3Sessions.Project("scratch", "No project"), Assert.Single(T3LiveShell.ParseProjects(doc.RootElement)));
-        Assert.Equal(new T3Sessions.Project("/work/app", "My app"), T3Sessions.Project.Parse(" My app | /work/app/ "));
+        Assert.Equal(new T3Sessions.Project(AppFolder, "My app"), T3Sessions.Project.Parse($" My app | {AppFolder}{Path.DirectorySeparatorChar} "));
         Assert.Null(T3Sessions.Project.Parse("relative/folder"));
     }
 
@@ -150,7 +153,7 @@ public sealed class T3SessionsTests
 
         // With a folder list, only the stream knows which folders stand for a listed project: the CLI fallback hides nothing.
         foreach (var (json, folder, covered) in new[] { ("""{"t3":{}}""", "/other", true), ("""{"t3":{"projectFolders":["work/app"]}}""", "/other", true),
-            ("""{"t3":{"projectFolders":["/work/app"]}}""", "/work/app", false) })
+            ("""{"t3":{"projectFolders":[""" + JsonSerializer.Serialize(AppFolder) + "]}}", AppFolder, false) })
         {
             var store = new ConfigStore(Path.Combine(Path.GetTempPath(), "pb-t3-" + Guid.NewGuid() + ".json"));
             try
