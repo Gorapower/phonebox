@@ -175,9 +175,11 @@ public sealed class MediaPollingTests
             while (polled.CurrentCount > 0) await polled.WaitAsync(0);
 
             follow.Ended!(); // playerctl ended (the session bus went away)
-            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5))); // and again ActivePollInterval later
-            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            for (var i = 0; i < 3; i++) // at once, then every ActivePollInterval, while the widget still asks
+            {
+                monitor.Snapshot();
+                Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
             Assert.True(follow.Disposed);
             Assert.False(monitor.FollowRunning);
             Assert.Equal(1, follow.Starts); // tried again only after FollowRetryMs
@@ -195,8 +197,11 @@ public sealed class MediaPollingTests
         try
         {
             Assert.True(await polled2.WaitAsync(TimeSpan.FromSeconds(5)));
-            monitor2.Snapshot();
-            for (var i = 0; i < 4; i++) Assert.True(await polled2.WaitAsync(TimeSpan.FromSeconds(5))); // every ActivePollInterval
+            for (var i = 0; i < 4; i++) // every ActivePollInterval
+            {
+                monitor2.Snapshot();
+                Assert.True(await polled2.WaitAsync(TimeSpan.FromSeconds(5)));
+            }
             Assert.Equal(1, failing.Starts); // not started again on every reading
             Assert.False(monitor2.FollowRunning);
         }

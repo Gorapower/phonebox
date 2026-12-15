@@ -86,8 +86,9 @@ public sealed class MediaMonitor : BackgroundService
     private long _lastReading = long.MinValue / 2;
     internal const long FreshForMs = 2_000;
     private readonly SemaphoreSlim _wake = new(0, 1);
-    // Linux: while something asks, one `playerctl --follow` reports changes and wakes the reader, which then reads every
-    // IdlePoll instead of every second. One that could not start, or ended, is tried again after FollowRetryMs.
+    // Linux: while something asks (Snapshot), one `playerctl --follow` reports changes and wakes the reader, which then
+    // reads every IdlePoll instead of every second. It stops once nothing asked for WantedForMs; one that could not start,
+    // or ended, is tried again after FollowRetryMs.
     internal const long FollowRetryMs = 30_000;
     /// <summary>
     /// Starts the follower: lines to the first callback, the second once it ended; disposing the result stops it. Null
@@ -95,10 +96,7 @@ public sealed class MediaMonitor : BackgroundService
     /// </summary>
     internal Func<Action<string>, Action, IDisposable?>? Follow { get; set; }
     private readonly Func<Action<string>, Action, IDisposable?>? _linuxFollow = LinuxFollow();
-    private volatile IDisposable? _follow; // started and stopped only by the polling loop, and by StopAsync / Dispose after it
-    private int _followGen;
-    private volatile bool _followEnded;
-    private long _followRetryAt = long.MinValue / 2;
+    private ChangeWatch? _follow; // made on the first request (tests set Follow after construction)
     private string? _followWoke; // the line that last woke the reader, and when (only the follower's reader thread)
     private long _followWokeAt;
     private volatile bool _disposed;
@@ -126,12 +124,15 @@ public sealed class MediaMonitor : BackgroundService
     public MediaSnapshot? Snapshot()
     {
         var now = Environment.TickCount64;
-        if (IsIdle(Interlocked.Exchange(ref _lastRequest, now), now)) Wake();
+        var wasIdle = IsIdle(Interlocked.Exchange(ref _lastRequest, now), now);
+        FollowWatch()?.Ask(); // first: the reading it wakes then knows a follower reports changes
+        if (wasIdle) Wake();
         return Reading();
     }
 
     // while a follower runs, the reading can be up to IdlePoll old
-    private MediaSnapshot? Reading() => _follow is not null ? AsOfNow(_snap, System.Diagnostics.Stopwatch.GetTimestamp()) : _snap;
+    private MediaSnapshot? Reading() =>
+        Volatile.Read(ref _follow) is { Running: true } ? AsOfNow(_snap, System.Diagnostics.Stopwatch.GetTimestamp()) : _snap;
 
     /// <summary>
     /// A playing reading carried forward to <paramref name="now"/> (Stopwatch ticks) once it is over a second old. The panel
@@ -174,45 +175,27 @@ public sealed class MediaMonitor : BackgroundService
             try { await Poll(ct: ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception ex) { log.LogDebug("media: {Msg}", ex.Message); _shown = null; }
-            var idle = Idle;
-            var following = Following(wanted: !idle); // also stops it once nothing asks
-            await _wake.WaitAsync(idle || following ? IdlePollInterval : ActivePollInterval, ct);
+            // while a follower reports changes, a reading every IdlePoll only covers what it did not report; without one
+            // (no playerctl, it failed or ended) the reader reads every second, as before
+            var following = Volatile.Read(ref _follow) is { Reporting: true };
+            await _wake.WaitAsync(Idle || following ? IdlePollInterval : ActivePollInterval, ct);
         }
     }
 
-    /// <summary>
-    /// Whether a follower reports changes now: started while something asks, stopped once nothing does. Then a reading
-    /// every IdlePoll only covers what it did not report. Without one (no playerctl, it failed or ended) the reader
-    /// reads every second, as before.
-    /// </summary>
-    private bool Following(bool wanted)
+    private ChangeWatch? FollowWatch()
     {
+        if (Volatile.Read(ref _follow) is { } made) return made;
         var start = Follow ?? (ReadPlatform is null ? _linuxFollow : null);
-        if (start is null) return false;
-        var now = Environment.TickCount64;
-        if (!wanted || _disposed) { StopFollow(); return false; }
-        if (_follow is not null && !_followEnded) return true;
-        // it ended (playerctl failed, the session bus went away): read every second until it is tried again
-        if (_follow is not null) { StopFollow(); _followRetryAt = now + FollowRetryMs; }
-        if (now < _followRetryAt) return false;
-        var gen = Interlocked.Increment(ref _followGen);
-        _followEnded = false;
-        _followWoke = null;
-        var follow = start(line => FollowLine(gen, line), () =>
-        {
-            if (Volatile.Read(ref _followGen) != gen) return;
-            _followEnded = true;
-            Wake(); // back to a reading every second at once
-        });
-        if (follow is null) { _followRetryAt = now + FollowRetryMs; return false; }
-        if (_disposed) { follow.Dispose(); return false; } // stopped while it started
-        _follow = follow;
-        return true;
+        if (start is null || _disposed) return null;
+        // an end reads every second again at once
+        var watch = new ChangeWatch(start, FollowLine, WantedForMs, FollowRetryMs, started: () => _followWoke = null, ended: Wake);
+        if (Interlocked.CompareExchange(ref _follow, watch, null) is { } other) return other;
+        if (_disposed) { watch.Dispose(); return null; } // stopped meanwhile
+        return watch;
     }
 
-    private void FollowLine(int gen, string line)
+    private void FollowLine(string line)
     {
-        if (Volatile.Read(ref _followGen) != gen) return;
         var now = Environment.TickCount64;
         if (!FollowLineChanged(_followWoke, _followWokeAt, line, now)) return;
         _followWoke = line;
@@ -220,16 +203,8 @@ public sealed class MediaMonitor : BackgroundService
         Wake();
     }
 
-    private void StopFollow()
-    {
-        Interlocked.Increment(ref _followGen);
-        var follow = _follow;
-        _follow = null;
-        follow?.Dispose();
-    }
-
     /// <summary>Whether a follower runs; for tests.</summary>
-    internal bool FollowRunning => _follow is not null;
+    internal bool FollowRunning => Volatile.Read(ref _follow) is { Running: true };
 
     private async Task Poll(bool onlyIfStale = false, CancellationToken ct = default)
     {
@@ -1230,14 +1205,14 @@ public sealed class MediaMonitor : BackgroundService
     public override async Task StopAsync(CancellationToken ct)
     {
         try { await base.StopAsync(ct); }
-        finally { _disposed = true; StopFollow(); await _macMedia.DisposeAsync(); }
+        finally { _disposed = true; Volatile.Read(ref _follow)?.Dispose(); await _macMedia.DisposeAsync(); }
     }
 
     public override void Dispose()
     {
         _macMedia.Updated -= Wake;
         _disposed = true;
-        StopFollow();
+        Volatile.Read(ref _follow)?.Dispose();
         _macMedia.Dispose();
         base.Dispose();
     }
