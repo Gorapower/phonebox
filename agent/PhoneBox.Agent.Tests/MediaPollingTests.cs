@@ -91,4 +91,100 @@ public sealed class MediaPollingTests
             await monitor.StopAsync(CancellationToken.None);
         }
     }
+
+    private sealed class FakeFollow : IChangeWatch
+    {
+        public volatile bool Ended;
+        public Action? Changed;
+        public bool Running => !Ended;
+        public void Dispose() => Ended = true;
+    }
+
+    [Fact]
+    public async Task WhileAFollowerRunsAWatchedPlayerIsReadOnItsChangesNotEverySecond()
+    {
+        var reads = 0;
+        using var polled = new SemaphoreSlim(0);
+        var follow = new FakeFollow();
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
+        {
+            ActivePollInterval = TimeSpan.FromMilliseconds(100),
+            IdlePollInterval = TimeSpan.FromSeconds(30),
+            ReadPlatform = () =>
+            {
+                Interlocked.Increment(ref reads);
+                polled.Release();
+                return (new MediaSnapshot("Spotify", "Track", "Artist", "Album", true, 10_000, 120_000, 0, true), "");
+            },
+            StartFollow = changed => { follow.Changed = changed; return follow; },
+        };
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Null(follow.Changed); // nobody asks: no follower
+            monitor.Snapshot(); // a widget shows the media
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(SpinWait.SpinUntil(() => follow.Changed is not null, TimeSpan.FromSeconds(5)));
+            monitor.Snapshot();
+            Assert.False(await polled.WaitAsync(TimeSpan.FromMilliseconds(500))); // not every ActivePollInterval
+
+            follow.Changed!(); // the next track
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+
+            follow.Ended = true; // playerctl ended: back to reading at ActivePollInterval
+            follow.Changed!();
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally
+        {
+            await monitor.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Theory]
+    // instance, status, title, artist, album, position (µs), length, art, player name, kde:pid; one second apart
+    [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "p\tPlaying\tA\tX\tY\t11000000\t180000000\t\tp\t", false)] // playback
+    [InlineData("p\tPaused\tA\tX\tY\t10000000\t180000000\t\tp\t", "p\tPaused\tA\tX\tY\t10000000\t180000000\t\tp\t", false)]
+    [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "p\tPaused\tA\tX\tY\t10200000\t180000000\t\tp\t", true)] // paused
+    [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "p\tPlaying\tB\tX\tY\t0\t200000000\t\tp\t", true)] // next track
+    [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "p\tPlaying\tA\tX\tY\t60000000\t180000000\t\tp\t", true)] // a seek
+    [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "q\tPlaying\tA\tX\tY\t10000000\t180000000\t\tq\t", true)] // another player
+    [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "", true)] // no player left
+    [InlineData(null, "p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", true)]
+    // a stream without a length (Firefox's own player stays at 0): no position to keep right
+    [InlineData("p\tPlaying\tA\tX\tY\t0\t\t\tp\t", "p\tPlaying\tA\tX\tY\t0\t\t\tp\t", false)]
+    public void OnlyAFollowLineThatSaysSomethingNewWakesTheReader(string? before, string line, bool changed) =>
+        Assert.Equal(changed, MediaMonitor.FollowLineChanged(before, 100_000, line, 101_000));
+
+    [Fact]
+    public void AReadingKeptWhileFollowingIsCarriedForwardSoThePanelsBarDoesNotJumpBack()
+    {
+        var freq = System.Diagnostics.Stopwatch.Frequency;
+        var read = 1_000 * freq;
+        var playing = new MediaSnapshot("Spotify", "Track", "Artist", "Album", true, 10_000, 120_000, 0, true) { SampledAt = read };
+
+        var later = MediaMonitor.AsOfNow(playing, read + 8 * freq)!; // 8 s old: the panel would count only 5 of them
+        Assert.Equal(18_000, later.PosMs);
+        Assert.Equal(read + 8 * freq, later.SampledAt);
+
+        Assert.Same(playing, MediaMonitor.AsOfNow(playing, read + freq / 2)); // fresh: as read
+        Assert.Equal(120_000, MediaMonitor.AsOfNow(playing, read + 200 * freq)!.PosMs); // not past the end
+        var paused = playing with { Playing = false };
+        Assert.Same(paused, MediaMonitor.AsOfNow(paused, read + 8 * freq));
+        var faster = playing with { PlaybackRate = 2 };
+        Assert.Equal(26_000, MediaMonitor.AsOfNow(faster, read + 8 * freq)!.PosMs);
+        var live = playing with { DurMs = 0 }; // no length: the panel shows no position
+        Assert.Same(live, MediaMonitor.AsOfNow(live, read + 8 * freq));
+    }
+
+    [Fact]
+    public void APlayerThatStallsWhileItSaysItPlaysWakesTheReaderOnceItIsThreeSecondsOff()
+    {
+        const string woke = "p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t";
+        const string stuck = "p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t";
+        Assert.False(MediaMonitor.FollowLineChanged(woke, 100_000, stuck, 102_000));
+        Assert.True(MediaMonitor.FollowLineChanged(woke, 100_000, stuck, 103_500));
+    }
 }

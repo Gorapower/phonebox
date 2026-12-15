@@ -118,4 +118,90 @@ public class AudioCacheTests
         Assert.Equal(60, audio.Snapshot()?.Volume);
         Assert.Equal(60, audio.Current()?.Volume); // still fresh, and still the newer reading
     }
+
+    private sealed class FakeWatch : IChangeWatch
+    {
+        public volatile bool Ended;
+        public Action? Changed;
+        public bool Running => !Ended;
+        public void Dispose() => Ended = true;
+    }
+
+    [Fact]
+    public void WithAWatcherTheVolumeIsReadAgainOnlyWhenItReportsAChange()
+    {
+        var reads = 0; var starts = 0;
+        var watch = new FakeWatch();
+        using var audio = new AudioControl(() => { Interlocked.Increment(ref reads); return new AudioSnapshot(42, false); },
+            startWatch: changed => { Interlocked.Increment(ref starts); watch.Changed = changed; return watch; });
+
+        audio.Snapshot(); // starts the watcher and reads once
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 1 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Thread.Sleep(1100); // past the 900 ms that reads every second without a watcher
+        audio.Snapshot();
+        Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, Volatile.Read(ref reads));
+
+        watch.Changed!(); // the volume keys, another app, another output
+        audio.Snapshot();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 2 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        audio.Snapshot(); // one change, one read
+        Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.Equal(2, Volatile.Read(ref reads));
+        Assert.Equal(1, Volatile.Read(ref starts));
+    }
+
+    [Fact]
+    public void AWatcherThatEndsOrCannotStartLeavesTheVolumeReadEverySecond()
+    {
+        var reads = 0; var starts = 0;
+        var watch = new FakeWatch();
+        using var audio = new AudioControl(() => { Interlocked.Increment(ref reads); return new AudioSnapshot(42, false); },
+            startWatch: _ => Interlocked.Increment(ref starts) == 1 ? watch : null);
+
+        audio.Snapshot();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 1 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        watch.Ended = true; // the sound server restarted
+        Thread.Sleep(1100);
+        audio.Snapshot();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 2 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.False(audio.WatchRunning);
+        Thread.Sleep(1100);
+        audio.Snapshot(); // still read every second, and the watcher is not restarted at every frame
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 3 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.Equal(1, Volatile.Read(ref starts));
+    }
+
+    [Fact]
+    public void DisposingStopsTheWatcher()
+    {
+        var watch = new FakeWatch();
+        var audio = new AudioControl(() => new AudioSnapshot(42, false), startWatch: _ => watch);
+        audio.Snapshot();
+        Assert.True(audio.WatchRunning);
+        audio.Dispose();
+        Assert.True(watch.Ended);
+        Assert.False(audio.WatchRunning);
+    }
+
+    [Theory]
+    [InlineData("    \"type\": \"PipeWire:Interface:Node\",", true)]
+    [InlineData("    \"type\": \"PipeWire:Interface:Metadata\",", true)] // a new default output
+    [InlineData("    \"type\": \"PipeWire:Interface:Device\",", true)]
+    [InlineData("    \"type\": \"PipeWire:Interface:Client\",", false)] // every wpctl started anywhere
+    [InlineData("    \"type\": \"PipeWire:Interface:Port\",", false)]
+    [InlineData("        \"factory.type.name\": \"PipeWire:Interface:Node\",", false)]
+    [InlineData("            \"type\": \"\",", false)]
+    public void PwDumpReportsOutputsAndTheDefaultButNotClients(string line, bool change) =>
+        Assert.Equal(change, AudioControl.IsPwDumpChange(line));
+
+    [Theory]
+    [InlineData("Event 'change' on sink #52", true)]
+    [InlineData("Event 'new' on sink #13998", true)]
+    [InlineData("Event 'change' on server #4294967295", true)] // a new default output
+    [InlineData("Event 'new' on client #13992", false)]
+    [InlineData("Event 'change' on sink-input #70", false)]
+    [InlineData("Event 'new' on source #13998", false)]
+    public void PactlReportsOutputsAndTheServerButNotClients(string line, bool change) =>
+        Assert.Equal(change, AudioControl.IsPactlChange(line));
 }

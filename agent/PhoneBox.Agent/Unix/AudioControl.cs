@@ -7,9 +7,21 @@ namespace PhoneBox.Agent;
 /// Master volume on Linux (PipeWire's wpctl, or PulseAudio's pactl) and the selected macOS output.
 /// macOS falls back to CoreAudio channels and, for a matching display, optional DDC/CI readback.
 /// </summary>
-public sealed partial class AudioControl
+public sealed partial class AudioControl : IDisposable
 {
     private const int MaxAgeMs = 900;
+    // Linux: while a panel looks, one long-running watcher (pw-dump --monitor, or pactl subscribe) says when the output
+    // changed, and only then is wpctl / pactl started again: reading every second started about 86,000 of them a day.
+    // A slow re-read covers anything the watcher did not report.
+    internal const int WatchedMaxAgeMs = 30_000;
+    internal const long WatchIdleMs = 10_000;  // the watcher stops once no panel has asked for this long
+    internal const long WatchRetryMs = 30_000; // a watcher that could not start, or ended, is tried again after this
+    private readonly Func<Action, IChangeWatch?>? _startWatch;
+    private readonly Lock _watchLock = new();
+    private IChangeWatch? _watch;      // guarded by _watchLock
+    private Timer? _watchSweep;        // guarded by _watchLock
+    private long _watchRetryAt, _lastAsked; // guarded by _watchLock
+    private bool _changed;             // the watcher saw a change since the last read started; guarded by _lock
     // An output macOS cannot control in-process (a display's or soundbar's own volume over HDMI) is read by starting
     // osascript, and every start registers a new app with WindowServer. At one reading a second, WindowServer's Mach port
     // count grew until it hit its limit after a few days; WindowServer then exited and the user was logged out. Such an
@@ -38,12 +50,13 @@ public sealed partial class AudioControl
     // only macOS reads through osascript; on Linux a missing reading is a sink that is briefly gone and is retried at once
     private readonly bool _slowReadsForUncontrollable;
 
-    public AudioControl() : this(Read, null, null, OperatingSystem.IsMacOS(), OperatingSystem.IsMacOS() ? MacAudioProbe.SelectedOutputId : null) { }
+    public AudioControl() : this(Read, null, null, OperatingSystem.IsMacOS(), OperatingSystem.IsMacOS() ? MacAudioProbe.SelectedOutputId : null,
+        OperatingSystem.IsLinux() ? StartLinuxWatch : null) { }
 
-    /// <summary>For tests: a fake reader (and optionally setter and mute toggle) instead of osascript / wpctl / pactl.</summary>
+    /// <summary>For tests: a fake reader (and optionally setter, mute toggle and watcher) instead of osascript / wpctl / pactl.</summary>
     internal AudioControl(Func<AudioSnapshot?> read, Func<int, int?>? set = null, Func<bool>? toggleMute = null, bool slowReadsForUncontrollable = false,
-        Func<uint?>? outputId = null)
-    { _read = read; _set = set; _toggleMute = toggleMute; _slowReadsForUncontrollable = slowReadsForUncontrollable; _outputId = outputId; }
+        Func<uint?>? outputId = null, Func<Action, IChangeWatch?>? startWatch = null)
+    { _read = read; _set = set; _toggleMute = toggleMute; _slowReadsForUncontrollable = slowReadsForUncontrollable; _outputId = outputId; _startWatch = startWatch; }
 
     /// <summary>How long an empty reading is kept after this many empty readings in a row: 10 s, 20 s, 40 s ... up to 5 minutes.</summary>
     internal static long FailedReadMaxAgeMs(int failures) =>
@@ -59,6 +72,7 @@ public sealed partial class AudioControl
     {
         long gen, ticket = 0; AudioSnapshot? cached; var start = false;
         var output = _outputId?.Invoke();
+        var watched = Watching();
         // the generation is read and its gate claimed in one hold of the lock: a caller that saw an older generation must
         // not take a newer read's gate (that would start a second helper for the same output)
         lock (_lock)
@@ -66,13 +80,15 @@ public sealed partial class AudioControl
             // another output was chosen: what the old one did says nothing about it, so read it now and drop reads in flight
             if (output != _lastOutput) { _lastOutput = output; _failures = 0; _at = 0; _gen++; }
             cached = _cached; gen = _gen;
-            var maxAge = !_slowReadsForUncontrollable || cached is { CanControl: true } ? MaxAgeMs
+            var maxAge = watched ? WatchedMaxAgeMs
+                : !_slowReadsForUncontrollable || cached is { CanControl: true } ? MaxAgeMs
                 : cached is null ? FailedReadMaxAgeMs(_failures)
                 : SlowReadMaxAgeMs;
             // _at == 0 is "never read or invalidated", not a time: soon after boot the uptime clock is below maxAge
-            if ((_at == 0 || Environment.TickCount64 - _at >= maxAge) && _refreshingGen != gen)
+            if ((_at == 0 || Environment.TickCount64 - _at >= maxAge || (watched && _changed)) && _refreshingGen != gen)
             {
                 _refreshingGen = gen; ticket = ++_seq; start = true;
+                _changed = false; // a change reported from here on is read again
             }
         }
         if (start)
@@ -213,6 +229,70 @@ public sealed partial class AudioControl
             : Sh.Run("pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle") is not null;
 
     private void Invalidate() { lock (_lock) { _at = 0; _gen++; } }
+
+    /// <summary>
+    /// Whether a watcher reports changes now, starting one when none runs. Every caller is a panel asking, so this also
+    /// keeps it running; it stops once nobody has asked for <see cref="WatchIdleMs"/>.
+    /// </summary>
+    private bool Watching()
+    {
+        if (_startWatch is null) return false;
+        var now = Environment.TickCount64;
+        lock (_watchLock)
+        {
+            _lastAsked = now;
+            if (_watch is { Running: true }) return true;
+            // it ended (the sound server restarted, the tool failed): reading every second again until the retry
+            if (_watch is not null) { _watch.Dispose(); _watch = null; _watchRetryAt = now + WatchRetryMs; }
+            if (now < _watchRetryAt) return false;
+            _watch = _startWatch(() => { lock (_lock) _changed = true; });
+            if (_watch is null) { _watchRetryAt = now + WatchRetryMs; return false; }
+            _watchSweep ??= new Timer(_ => StopWatchIfIdle(), null, WatchIdleMs, WatchIdleMs);
+            // what happened while nobody watched is unknown
+            lock (_lock) _changed = true;
+            return true;
+        }
+    }
+
+    private void StopWatchIfIdle()
+    {
+        lock (_watchLock)
+            if (Environment.TickCount64 - _lastAsked >= WatchIdleMs) StopWatch();
+    }
+
+    private void StopWatch()
+    {
+        _watch?.Dispose(); _watch = null;
+        _watchSweep?.Dispose(); _watchSweep = null;
+    }
+
+    /// <summary>Whether a watcher runs now (tests).</summary>
+    internal bool WatchRunning { get { lock (_watchLock) return _watch is not null; } }
+
+    public void Dispose() { lock (_watchLock) StopWatch(); }
+
+    /// <summary>
+    /// The watcher that matches the reader: PipeWire's own monitor while wpctl reads (it also reports a new default output,
+    /// through its metadata), else pactl's event stream. Null when neither tool is there: then the volume is read every second.
+    /// </summary>
+    private static IChangeWatch? StartLinuxWatch(Action changed)
+    {
+        if (Sh.Which("wpctl") is not null && Sh.Which("pw-dump") is { } dump)
+            return LineFollower.Start(dump, ["--monitor", "--no-colors"], line => { if (IsPwDumpChange(line)) changed(); });
+        return Sh.Which("pactl") is { } pactl
+            ? LineFollower.Start(pactl, ["subscribe"], line => { if (IsPactlChange(line)) changed(); })
+            : null;
+    }
+
+    /// <summary>
+    /// A line of <c>pw-dump --monitor</c> that starts a node, device or metadata object (a volume, mute or default output
+    /// may have changed). Clients are left out: every wpctl or pactl started on the computer comes and goes as one.
+    /// </summary>
+    internal static bool IsPwDumpChange(string line) => line.Trim() is "\"type\": \"PipeWire:Interface:Node\","
+        or "\"type\": \"PipeWire:Interface:Device\"," or "\"type\": \"PipeWire:Interface:Metadata\",";
+
+    /// <summary>A line of <c>pactl subscribe</c> about an output or the server (its default output); not clients or streams.</summary>
+    internal static bool IsPactlChange(string line) => line.Contains(" on sink #", StringComparison.Ordinal) || line.Contains(" on server", StringComparison.Ordinal);
 
     private static AudioSnapshot? Read()
     {
