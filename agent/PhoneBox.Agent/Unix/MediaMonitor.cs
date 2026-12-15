@@ -1094,8 +1094,9 @@ public sealed class MediaMonitor : BackgroundService
         return File.Exists(root + path) ? "file://" + root + uri.AbsolutePath : url;
     }
 
-    /// <summary>The player whose root was last looked up, and that root, so D-Bus is asked once per player.</summary>
-    private (string Player, string? Root) _playerRoot = ("", null);
+    /// <summary>The player whose root was last looked up, that root, and when (TickCount64), so D-Bus is asked once per
+    /// player, and again a minute after a lookup that failed.</summary>
+    private (string Player, string? Root, long At) _playerRoot = ("", null, 0);
 
     /// <summary>
     /// /proc/PID/root of the process that owns the player's MPRIS bus name, as the bus itself reports it (a name such as
@@ -1104,12 +1105,12 @@ public sealed class MediaMonitor : BackgroundService
     private string? PlayerRoot(string player)
     {
         // a player that restarted under the same name is looked up again
-        if (_playerRoot.Player != player || _playerRoot.Root is { } known && !Directory.Exists(known))
+        if (_playerRoot.Player != player || (_playerRoot.Root is { } known ? !Directory.Exists(known) : Environment.TickCount64 - _playerRoot.At >= 60_000))
         {
             var reply = Sh.Run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                 "GetConnectionUnixProcessID", "s", "org.mpris.MediaPlayer2." + player)?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             _playerRoot = (player, reply is ["u", var pid] && int.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
-                ? $"/proc/{id}/root" : null);
+                ? $"/proc/{id}/root" : null, Environment.TickCount64);
         }
         return _playerRoot.Root;
     }
