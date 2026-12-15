@@ -159,27 +159,31 @@ public class AudioCacheTests
         Assert.Equal(1, pactl.Starts);
         Assert.Equal(1, pactl.Reads);
         pactl.Now += 5_000; // well past the 900 ms that reads every second without it
+        Frame(audio); // once, as pactl has had time to subscribe
         Frame(audio);
-        Assert.Equal(1, pactl.Reads);
+        Assert.Equal(2, pactl.Reads);
+        pactl.Now += 5_000;
+        Frame(audio);
+        Assert.Equal(2, pactl.Reads);
 
         pactl.Line!("Event 'new' on client #13992"); // every wpctl or pactl started anywhere
         pactl.Line!("Event 'change' on sink-input #70");
         Frame(audio);
-        Assert.Equal(1, pactl.Reads);
+        Assert.Equal(2, pactl.Reads);
 
         pactl.Line!("Event 'change' on sink #52"); // the volume keys, another app
         Frame(audio);
-        Assert.Equal(2, pactl.Reads);
+        Assert.Equal(3, pactl.Reads);
         Frame(audio); // one change, one read
-        Assert.Equal(2, pactl.Reads);
+        Assert.Equal(3, pactl.Reads);
 
         pactl.Line!("Event 'change' on server #4294967295"); // another default output
         Frame(audio);
-        Assert.Equal(3, pactl.Reads);
+        Assert.Equal(4, pactl.Reads);
 
         pactl.Now += AudioControl.WatchedMaxAgeMs; // the safety re-read
         Frame(audio);
-        Assert.Equal(4, pactl.Reads);
+        Assert.Equal(5, pactl.Reads);
         Assert.Equal(1, pactl.Starts);
     }
 
@@ -220,7 +224,7 @@ public class AudioCacheTests
     }
 
     [Fact]
-    public void UntilPactlSubscribeHasHadTimeToSubscribeTheVolumeIsStillReadEvery900Ms()
+    public void UntilPactlSubscribeHasHadTimeToSubscribeTheVolumeIsStillReadEvery900MsAndOnceMoreThen()
     {
         var pactl = new FakeSubscribe();
         using var audio = pactl.Audio();
@@ -232,10 +236,11 @@ public class AudioCacheTests
         Frame(audio);
         Assert.Equal(3, pactl.Reads);
         pactl.Now += AudioControl.WatchSettleMs;
-        Frame(audio);
+        Frame(audio); // once more: a change after the last of those, before pactl subscribed
+        Assert.Equal(4, pactl.Reads);
         pactl.Now += 5_000;
         Frame(audio);
-        Assert.Equal(3, pactl.Reads); // from then on only a reported change is read
+        Assert.Equal(4, pactl.Reads); // from then on only a reported change is read
     }
 
     [Fact]

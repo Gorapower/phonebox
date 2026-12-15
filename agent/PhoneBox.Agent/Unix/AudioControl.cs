@@ -16,7 +16,8 @@ public sealed partial class AudioControl : IDisposable
     internal const int WatchedMaxAgeMs = 30_000;
     internal const long WatchIdleMs = 10_000;  // stopped once no panel has asked for this long
     internal const long WatchRetryMs = 30_000; // one that could not start, or ended, is tried again after this
-    // pactl reports nothing until it has connected and subscribed: until then the volume is still read every 900 ms
+    // pactl reports nothing until it has connected and subscribed, and nothing once it has: until WatchSettleMs after a
+    // start the volume is still read every 900 ms, and once more then, so a change just before it subscribed is read too
     internal const long WatchSettleMs = 2_000;
     // lines to the first callback, the second when it ends (never from inside the call: _watch is only set once it
     // returns, so that end would be dropped)
@@ -27,6 +28,7 @@ public sealed partial class AudioControl : IDisposable
     private long _watchGen;            // guarded by _watchLock: an end reported by a stopped or replaced watcher is stale
     private Timer? _watchSweep;        // guarded by _watchLock
     private long _watchRetryAt = long.MinValue / 2, _lastAsked, _watchStartedAt; // guarded by _watchLock
+    private bool _watchSettled;        // guarded by _watchLock
     private bool _disposed;            // guarded by _watchLock: nothing is started again while the agent stops
     private bool _changed;             // a change was reported since the last read started; guarded by _lock
     // An output macOS cannot control in-process (a display's or soundbar's own volume over HDMI) is read by starting
@@ -256,14 +258,19 @@ public sealed partial class AudioControl : IDisposable
         {
             if (_disposed) return false;
             _lastAsked = now;
-            if (_watch is not null) return now - _watchStartedAt >= WatchSettleMs;
+            if (_watch is not null)
+            {
+                if (now - _watchStartedAt < WatchSettleMs) return false;
+                if (!_watchSettled) { _watchSettled = true; lock (_lock) _changed = true; }
+                return true;
+            }
             if (now < _watchRetryAt) return false; // reading every 900 ms until then
             var gen = ++_watchGen;
             // an end reported while this is still starting waits for _watchLock, so it finds _watch set
             _watch = _listen(line => { if (IsPactlChange(line)) lock (_lock) _changed = true; }, () => WatchEnded(gen));
             if (_watch is null) { _watchRetryAt = now + WatchRetryMs; return false; }
             _watchSweep ??= new Timer(_ => SweepWatch(), null, WatchIdleMs, WatchIdleMs);
-            _watchStartedAt = now;
+            _watchStartedAt = now; _watchSettled = false;
             lock (_lock) _changed = true; // what happened while nobody watched is unknown
             return false;
         }
