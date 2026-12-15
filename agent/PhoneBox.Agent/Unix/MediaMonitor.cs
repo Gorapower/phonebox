@@ -116,7 +116,8 @@ public sealed class MediaMonitor : BackgroundService
     public AlbumArt? Art { get; private set; }
 
     /// <summary>
-    /// The last reading, without asking for the next one: the state frame every panel gets each second uses this,
+    /// The last reading (carried forward to now while a follower runs, see <see cref="AsOfNow"/>), without asking for
+    /// the next one: the state frame every panel gets each second uses this,
     /// so a panel on screen does not keep the reader at ActivePoll by itself. A widget that shows the media asks
     /// through Snapshot (GET /api/media) while it is on screen (#523).
     /// </summary>
@@ -204,6 +205,7 @@ public sealed class MediaMonitor : BackgroundService
             Wake(); // back to a reading every second at once
         });
         if (follow is null) { _followRetryAt = now + FollowRetryMs; return false; }
+        if (_disposed) { follow.Dispose(); return false; } // stopped while it started
         _follow = follow;
         return true;
     }
@@ -317,9 +319,11 @@ public sealed class MediaMonitor : BackgroundService
     /// something new wakes the reader (<see cref="FollowLineChanged"/>).
     /// </summary>
     private static Func<Action<string>, Action, IDisposable?>? LinuxFollow() =>
-        OperatingSystem.IsLinux() && Sh.Which("playerctl") is { } path
-            ? (line, ended) => DesktopNotifications.WatchLines(path, ["--all-players", "--follow", "metadata", "--format", PlayerctlFormat],
-                line, ended, "PhoneBox media follow")
+        OperatingSystem.IsLinux()
+            ? (line, ended) => Sh.Which("playerctl") is { } path // as ReadLinux: one installed later is found
+                ? DesktopNotifications.WatchLines(path, ["--all-players", "--follow", "metadata", "--format", PlayerctlFormat],
+                    line, ended, "PhoneBox media follow")
+                : null
             : null;
 
     /// <summary>

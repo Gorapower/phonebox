@@ -114,7 +114,7 @@ public sealed class MediaPollingTests
         private sealed class Stop(FakeFollow f) : IDisposable { public void Dispose() => f.Disposed = true; }
     }
 
-    private static MediaMonitor Following(FakeFollow follow, SemaphoreSlim polled) => new(NullLogger<MediaMonitor>.Instance)
+    private static MediaMonitor FollowedBy(FakeFollow follow, SemaphoreSlim polled) => new(NullLogger<MediaMonitor>.Instance)
     {
         ActivePollInterval = TimeSpan.FromMilliseconds(100),
         IdlePollInterval = TimeSpan.FromSeconds(30),
@@ -133,7 +133,7 @@ public sealed class MediaPollingTests
     {
         using var polled = new SemaphoreSlim(0);
         var follow = new FakeFollow();
-        var monitor = Following(follow, polled);
+        var monitor = FollowedBy(follow, polled);
         await monitor.StartAsync(CancellationToken.None);
         try
         {
@@ -165,7 +165,7 @@ public sealed class MediaPollingTests
     {
         using var polled = new SemaphoreSlim(0);
         var follow = new FakeFollow();
-        var monitor = Following(follow, polled);
+        var monitor = FollowedBy(follow, polled);
         await monitor.StartAsync(CancellationToken.None);
         try
         {
@@ -190,7 +190,7 @@ public sealed class MediaPollingTests
 
         using var polled2 = new SemaphoreSlim(0);
         var failing = new FakeFollow { Fails = true };
-        var monitor2 = Following(failing, polled2);
+        var monitor2 = FollowedBy(failing, polled2);
         await monitor2.StartAsync(CancellationToken.None);
         try
         {
