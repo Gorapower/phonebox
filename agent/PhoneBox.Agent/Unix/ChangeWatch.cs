@@ -68,14 +68,15 @@ internal sealed class ChangeWatch : IDisposable
     /// <summary>Whether the tool runs and reports changes now, without asking (it is not kept running by this).</summary>
     public bool Reporting { get { lock (_lock) return _watch is not null && _now() - _startedAt >= _settleMs; } }
 
-    /// <summary>Whether the tool runs now.</summary>
-    public bool Running { get { lock (_lock) return _watch is not null; } }
+    /// <summary>Whether the tool runs now; without the lock, which a start holds for a few milliseconds.</summary>
+    public bool Running => Volatile.Read(ref _watch) is not null;
 
     private void Ended(long gen)
     {
         lock (_lock)
         {
             if (gen != _gen || _watch is null) return;
+            Interlocked.Increment(ref _gen);
             _watch.Dispose(); _watch = null;
             _retryAt = _now() + _retryMs;
         }

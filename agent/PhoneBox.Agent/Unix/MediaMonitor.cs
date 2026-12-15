@@ -96,7 +96,8 @@ public sealed class MediaMonitor : BackgroundService
     /// </summary>
     internal Func<Action<string>, Action, IDisposable?>? Follow { get; set; }
     private readonly Func<Action<string>, Action, IDisposable?>? _linuxFollow = LinuxFollow();
-    private ChangeWatch? _follow; // made on the first request (tests set Follow after construction)
+    private ChangeWatch? _follow; // made on the first request once the loop runs (tests set Follow after construction)
+    private volatile bool _looping;
     private string? _followWoke; // the line that last woke the reader, and when (only the follower's reader thread)
     private long _followWokeAt;
     private volatile bool _disposed;
@@ -170,6 +171,7 @@ public sealed class MediaMonitor : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+        _looping = true; // a monitor that never runs (a unit test) starts no follower
         while (!ct.IsCancellationRequested)
         {
             try { await Poll(ct: ct); }
@@ -186,7 +188,7 @@ public sealed class MediaMonitor : BackgroundService
     {
         if (Volatile.Read(ref _follow) is { } made) return made;
         var start = Follow ?? (ReadPlatform is null ? _linuxFollow : null);
-        if (start is null || _disposed) return null;
+        if (start is null || !_looping || _disposed) return null;
         // an end reads every second again at once
         var watch = new ChangeWatch(start, FollowLine, WantedForMs, FollowRetryMs, started: () => _followWoke = null, ended: Wake);
         if (Interlocked.CompareExchange(ref _follow, watch, null) is { } other) return other;
