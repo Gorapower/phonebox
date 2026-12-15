@@ -21,6 +21,7 @@ public sealed partial class AudioControl : IDisposable
     private IChangeWatch? _watch;      // guarded by _watchLock
     private Timer? _watchSweep;        // guarded by _watchLock
     private long _watchRetryAt, _lastAsked; // guarded by _watchLock
+    private bool _disposed;            // guarded by _watchLock: no watcher is started again while the agent stops
     private bool _changed;             // the watcher saw a change since the last read started; guarded by _lock
     // An output macOS cannot control in-process (a display's or soundbar's own volume over HDMI) is read by starting
     // osascript, and every start registers a new app with WindowServer. At one reading a second, WindowServer's Mach port
@@ -246,6 +247,7 @@ public sealed partial class AudioControl : IDisposable
         var now = Environment.TickCount64;
         lock (_watchLock)
         {
+            if (_disposed) return false;
             _lastAsked = now;
             if (_watch is { Running: true }) return true;
             // it ended (the sound server restarted, the tool failed): reading every second again until the retry
@@ -275,7 +277,7 @@ public sealed partial class AudioControl : IDisposable
     /// <summary>Whether a watcher runs now (tests).</summary>
     internal bool WatchRunning { get { lock (_watchLock) return _watch is not null; } }
 
-    public void Dispose() { lock (_watchLock) StopWatch(); }
+    public void Dispose() { lock (_watchLock) { _disposed = true; StopWatch(); } }
 
     /// <summary>
     /// The watcher that matches the reader: PipeWire's own monitor while wpctl reads (it also reports a new default output,

@@ -198,6 +198,8 @@ public class AudioCacheTests
         audio.Dispose();
         Assert.True(watch.Ended);
         Assert.False(audio.WatchRunning);
+        audio.Snapshot(); // a panel still asking while the agent stops does not start another one
+        Assert.False(audio.WatchRunning);
     }
 
     [Theory]
