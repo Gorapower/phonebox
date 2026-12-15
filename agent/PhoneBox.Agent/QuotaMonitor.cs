@@ -345,7 +345,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "commandcode" or "cline"))
             .Select(p => CodexBar.Select(null, p, now))
             .OfType<QuotaProvider>();
-        return core.Concat(_extraClaudeView).Concat(extra).Select(p => Rolled(p, now)).ToList();
+        return core.Concat(_extraClaudeView).Concat(ExtraCodexView(now)).Concat(extra).Select(p => Rolled(p, now)).ToList();
     }
 
     /// <summary>A window whose reset time has passed started over: the last reading (kept while the tool is not used) no longer applies.</summary>
@@ -431,6 +431,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                     next = Environment.TickCount64 + CodexLiveBackoffMs(failures);
                 }
             }
+            await ExtraCodexLiveTickAsync(CodexQuota.Find, (start, c) => CodexQuota.ReadAsync(start, CodexQuota.Timeout, c), Environment.TickCount64, ct);
             await Wake.Delay(TimeSpan.FromSeconds(5), ct);
         }
     }
@@ -556,6 +557,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 }
             }
             CodexTick();
+            ExtraCodexTick(config?.Get().CodexBar.ExtraCodexHomes ?? []);
 
             if (!IsAntigravityEnabled())
             {
@@ -849,6 +851,78 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         foreach (var gone in _extraClaude.Keys.Where(k => !keep.Contains(k)).ToList()) _extraClaude.Remove(gone);
         _extraClaudeView = view;
     }
+
+    // ------------------------------------------------------------------ Extra Codex profiles
+    // Each extra Codex home gets a reader of its own (its session logs, and its live lookup on a schedule and back-off of
+    // its own), so a missing folder or a failed lookup shows on that profile's card only and never stands in for another.
+    // CodexBar reads only the default account, so it is never used for these.
+
+    private sealed class ExtraCodex(string home, QuotaMonitor monitor)
+    {
+        public readonly string Home = home;
+        public readonly QuotaMonitor Monitor = monitor;
+        public long NextLive;     // Environment.TickCount64 of its next live lookup
+        public int LiveFailures;
+    }
+
+    private volatile IReadOnlyList<(string Label, string Key, ExtraCodex Codex)> _extraCodex = [];
+
+    /// <summary>One pass of the usage loop for the extra Codex homes: each one's own session logs.</summary>
+    internal void ExtraCodexTick(IReadOnlyList<ClaudeCredentialDir> homes)
+    {
+        var old = _extraCodex;
+        var list = new List<(string, string, ExtraCodex)>();
+        foreach (var h in homes)
+        {
+            // one reader and schedule per folder however it is spelled
+            var key = h.Key();
+            var x = old.FirstOrDefault(o => o.Key == key).Codex;
+            if (x is null)
+            {
+                var home = Path.GetFullPath(h.FullPath());
+                // no log of its own: a file error's message can name the folder
+                x = new(home, new QuotaMonitor(config, Microsoft.Extensions.Logging.Abstractions.NullLogger<QuotaMonitor>.Instance)
+                {
+                    CodexSessionsRoot = Path.Combine(home, "sessions"),
+                });
+            }
+            x.Monitor.CodexTick();
+            list.Add((h.Label, key, x));
+        }
+        _extraCodex = list;
+    }
+
+    /// <summary>One pass of the live loop for the extra Codex homes: `codex app-server` with that home as CODEX_HOME, set
+    /// only for that child process, while the live Codex quota is on.</summary>
+    internal async Task ExtraCodexLiveTickAsync(Func<string?> findTool,
+        Func<System.Diagnostics.ProcessStartInfo, CancellationToken, Task<QuotaProvider>> read, long nowTicks, CancellationToken ct)
+    {
+        foreach (var (_, _, x) in _extraCodex)
+        {
+            if (nowTicks < x.NextLive) continue;
+            // a folder that isn't there says so on its card: Codex is not started for it
+            var outcome = !Directory.Exists(x.Home) ? CodexLiveOutcome.Skipped : await x.Monitor.RefreshCodexOnceAsync(findTool, (path, c) =>
+            {
+                var start = CodexQuota.StartInfo(path);
+                start.Environment["CODEX_HOME"] = x.Home;
+                return read(start, c);
+            }, ct);
+            x.LiveFailures = outcome == CodexLiveOutcome.Failed ? x.LiveFailures + 1 : 0;
+            x.NextLive = nowTicks + outcome switch
+            {
+                CodexLiveOutcome.Ok => CodexLiveIntervalMs,
+                CodexLiveOutcome.Skipped => 60_000,
+                _ => CodexLiveBackoffMs(x.LiveFailures),
+            };
+        }
+    }
+
+    private IEnumerable<QuotaProvider> ExtraCodexView(long now) => _extraCodex.Select(x =>
+    {
+        var p = x.Codex.Monitor.CodexSnapshot(now) ?? Fail("codex", "Codex", "No Codex sessions in this folder");
+        // the phone gets the label, never the folder, even when a file error names it
+        return p with { Id = "codex@" + x.Label, Name = "Codex · " + x.Label, Error = p.Error?.Replace(x.Codex.Home, "CODEX_HOME") };
+    });
 
     private const string RefusedMessage = "Anthropic did not accept the sign-in; it will refresh when Claude Code runs";
 

@@ -222,7 +222,8 @@ public sealed class AgentConfig
         FontInfo? customFont = null) => new
     {
         weather = Weather,
-        codexBar = CodexBar,
+        // never the extra Codex homes: their folders stay on this computer (the quota cards carry the labels)
+        codexBar = new { CodexBar.Providers, CodexBar.Rotate, CodexBar.PageSize, CodexBar.RotateInterval, CodexBar.CodexLiveQuota },
         night = Night,
         display = Display.ForPhone(standbyForPhone && DeviceSerial is { Length: > 0 } serial && UsesUsbDevice(serial), PhoneFor(deviceId)),
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
@@ -705,7 +706,7 @@ public sealed class ClaudeConfig
 
 public sealed class ClaudeCredentialDir
 {
-    /// <summary>Longest label kept: it is part of the card id (claude@label) that widgets are set to.</summary>
+    /// <summary>Longest label kept: it is part of the card id (claude@label, codex@label) that widgets are set to.</summary>
     public const int MaxLabel = 20;
     public string Label { get; set; } = "";
     public string Dir { get; set; } = "";
@@ -1869,6 +1870,14 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "zai" or "minimax" or "commandcode" or "cline").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
+        // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
+        var defaultCodex = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"));
+        c.CodexBar.ExtraCodexHomes = (c.CodexBar.ExtraCodexHomes ?? [])
+            .OfType<ClaudeCredentialDir>()
+            .Select(d => new ClaudeCredentialDir { Label = d.Label?.Trim() ?? "", Dir = d.Dir?.Trim() ?? "" })
+            .Select(d => (d, key: d.Label.Length is > 0 and <= ClaudeCredentialDir.MaxLabel && System.IO.Path.IsPathFullyQualified(d.FullPath()) ? d.TryKey() : null))
+            .Where(x => x.key is not null && x.key != defaultCodex)
+            .DistinctBy(x => x.key).Select(x => x.d).DistinctBy(d => d.Label, StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
         c.Night ??= new();
         c.Controls ??= new();
         c.Controls.Actions ??= [];
@@ -2932,6 +2941,9 @@ public sealed class CodexBarConfig
     public int RotateInterval { get; set; } = 8;
     /// <summary>Opt-in: poll live Codex quotas through the local Codex CLI app-server (off by default).</summary>
     public bool CodexLiveQuota { get; set; }
+    /// <summary>Other Codex homes (CODEX_HOME), each with a quota card of its own next to ~/.codex and its sessions marked
+    /// with its label. Paths stay on this computer; the phone only sees the labels.</summary>
+    public ClaudeCredentialDir[] ExtraCodexHomes { get; set; } = [];
 }
 
 /// <summary>
