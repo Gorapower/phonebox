@@ -174,12 +174,14 @@ public sealed class MediaMonitor : BackgroundService
         _looping = true; // a monitor that never runs (a unit test) starts no follower
         while (!ct.IsCancellationRequested)
         {
+            var failed = false;
             try { await Poll(ct: ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception ex) { log.LogDebug("media: {Msg}", ex.Message); _shown = null; }
+            catch (Exception ex) { log.LogDebug("media: {Msg}", ex.Message); _shown = null; failed = true; }
             // while a follower reports changes, a reading every IdlePoll only covers what it did not report; without one
-            // (no playerctl, it failed or ended) the reader reads every second, as before
-            var following = Volatile.Read(ref _follow) is { Reporting: true };
+            // (no playerctl, it failed or ended) the reader reads every second, as before, and so it does after a reading
+            // that failed (playerctl timed out): the follower already reported that change
+            var following = !failed && !_readFailed && Volatile.Read(ref _follow) is { Reporting: true };
             await _wake.WaitAsync(Idle || following ? IdlePollInterval : ActivePollInterval, ct);
         }
     }
@@ -277,6 +279,7 @@ public sealed class MediaMonitor : BackgroundService
         // kept whatever the exit code: playerctl prints the players it could read, then exits 1 when another one fails (a
         // player dropping off the bus, a hung tab); only complete lines count (PickPlayer)
         var lines = Sh.RunKeepingOutput("playerctl", "--all-players", "metadata", "--format", PlayerctlFormat);
+        _readFailed = lines is null; // timed out or could not run; no player at all is an empty output
         if (PickPlayer(lines, _shown?.Player) is not { } f) { _readPlayer = null; return (null, ""); }
         _readPlayer = f[0];
         long Us(string s) => long.TryParse(s, out var v) ? v / 1000 : 0;
@@ -356,6 +359,7 @@ public sealed class MediaMonitor : BackgroundService
     /// <summary>The MPRIS player just read (playerctl's instance name, such as "firefox.instance_1_119290"), published in
     /// <see cref="_shown"/> with its snapshot (only used under _pollGate).</summary>
     private string? _readPlayer;
+    private volatile bool _readFailed;
 
     /// <summary>
     /// The player to show from <c>playerctl --all-players metadata</c> (one tab-separated line per player, instance

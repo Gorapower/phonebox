@@ -211,6 +211,46 @@ public sealed class MediaPollingTests
         }
     }
 
+    [Fact]
+    public async Task AReadingThatFailsWhilePlayerctlFollowRunsIsTriedAgainAfterASecond()
+    {
+        using var polled = new SemaphoreSlim(0);
+        var fail = 0;
+        var follow = new FakeFollow();
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
+        {
+            ActivePollInterval = TimeSpan.FromMilliseconds(100),
+            IdlePollInterval = TimeSpan.FromSeconds(30),
+            ReadPlatform = () =>
+            {
+                polled.Release();
+                if (Interlocked.Exchange(ref fail, 0) == 1) throw new TimeoutException("playerctl timed out");
+                return (new MediaSnapshot("Spotify", "Track", "Artist", "Album", true, 10_000, 120_000, 0, true), "");
+            },
+            Follow = follow.Start,
+        };
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            monitor.Snapshot();
+            Assert.True(SpinWait.SpinUntil(() => monitor.FollowRunning, TimeSpan.FromSeconds(5)));
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.False(await polled.WaitAsync(TimeSpan.FromMilliseconds(500)));
+
+            Volatile.Write(ref fail, 1);
+            follow.Line!(PlayingLine); // the next track; its reading fails
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5))); // ActivePollInterval later, not IdlePollInterval
+            Assert.True(SpinWait.SpinUntil(() => monitor.Peek() is not null, TimeSpan.FromSeconds(5)));
+            Assert.False(await polled.WaitAsync(TimeSpan.FromMilliseconds(500))); // then only on changes again
+        }
+        finally
+        {
+            await monitor.StopAsync(CancellationToken.None);
+        }
+    }
+
     [Theory]
     // instance, status, title, artist, album, position (µs), length, art, player name, kde:pid; one second apart
     [InlineData("p\tPlaying\tA\tX\tY\t10000000\t180000000\t\tp\t", "p\tPlaying\tA\tX\tY\t11000000\t180000000\t\tp\t", false)] // playback
