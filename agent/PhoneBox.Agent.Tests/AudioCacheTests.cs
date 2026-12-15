@@ -206,15 +206,17 @@ public class AudioCacheTests
         Assert.True(audio.ToggleMute()); // ...the phone mutes: its reading drops that read
         gate.Set();
         Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
-        Assert.Equal(new AudioSnapshot(20, true), audio.Snapshot()); // the mute's own reading, and the change is read again
-        Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
-        Assert.Equal(3, Volatile.Read(ref reads));
+        // the next frame reads the change again (counted from here: on macOS the toggle itself reads first)
+        var before = Volatile.Read(ref reads);
+        Frame(audio);
+        Assert.Equal(before + 1, Volatile.Read(ref reads));
         Assert.Equal(60, audio.Snapshot()!.Volume);
 
         // with no read running too: one may have landed while the mute ran, and the mute's own reading would hide it
         Assert.True(audio.ToggleMute());
+        before = Volatile.Read(ref reads);
         Frame(audio);
-        Assert.Equal(4, Volatile.Read(ref reads));
+        Assert.Equal(before + 1, Volatile.Read(ref reads));
     }
 
     [Fact]
