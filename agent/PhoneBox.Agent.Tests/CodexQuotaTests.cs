@@ -156,6 +156,9 @@ public sealed class CodexQuotaTests : IDisposable
         Assert.Equal([workHome, brokenHome, brokenHome], asked);
         await agent.ExtraCodexLiveTickAsync(() => "codex", Read, 1_000_000 + QuotaMonitor.CodexLiveIntervalMs, default);
         Assert.Equal([workHome, brokenHome, brokenHome, workHome], asked);
+        // a refresh from the phone re-reads every home at once, back-off or not
+        await agent.ExtraCodexLiveTickAsync(() => "codex", Read, 1_000_000 + QuotaMonitor.CodexLiveIntervalMs, default, woken: true);
+        Assert.Equal([workHome, brokenHome, brokenHome, workHome, workHome, brokenHome], asked);
     }
 
     [Fact]

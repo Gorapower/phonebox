@@ -404,6 +404,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         var wakes = Wake.Count;
         while (!ct.IsCancellationRequested)
         {
+            var woken = Wake.Count != wakes; // /api/refresh re-reads the extra homes too
+            wakes = Wake.Count;
             if (!IsCodexLiveEnabled())
             {
                 _codexLive = null;
@@ -411,9 +413,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 failures = 0;
                 next = 0;
             }
-            else if (Environment.TickCount64 >= next || Wake.Count != wakes)
+            else if (Environment.TickCount64 >= next || woken)
             {
-                wakes = Wake.Count;
                 var outcome = await RefreshCodexOnceAsync(CodexQuota.Find, CodexQuota.ReadAsync, ct);
                 if (outcome == CodexLiveOutcome.Ok)
                 {
@@ -431,7 +432,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                     next = Environment.TickCount64 + CodexLiveBackoffMs(failures);
                 }
             }
-            await ExtraCodexLiveTickAsync(CodexQuota.Find, (start, c) => CodexQuota.ReadAsync(start, CodexQuota.Timeout, c), Environment.TickCount64, ct);
+            await ExtraCodexLiveTickAsync(CodexQuota.Find, (start, c) => CodexQuota.ReadAsync(start, CodexQuota.Timeout, c), Environment.TickCount64, ct, woken);
             await Wake.Delay(TimeSpan.FromSeconds(5), ct);
         }
     }
@@ -881,7 +882,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             var x = old.FirstOrDefault(o => o.Key == key).Codex;
             if (x is null)
             {
-                var home = Path.GetFullPath(h.FullPath());
+                var home = Path.TrimEndingDirectorySeparator(Path.GetFullPath(h.FullPath()));
                 // no log of its own: a file error's message can name the folder
                 x = new(home, new QuotaMonitor(config, Microsoft.Extensions.Logging.Abstractions.NullLogger<QuotaMonitor>.Instance)
                 {
@@ -897,11 +898,11 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// <summary>One pass of the live loop for the extra Codex homes: `codex app-server` with that home as CODEX_HOME, set
     /// only for that child process, while the live Codex quota is on.</summary>
     internal async Task ExtraCodexLiveTickAsync(Func<string?> findTool,
-        Func<System.Diagnostics.ProcessStartInfo, CancellationToken, Task<QuotaProvider>> read, long nowTicks, CancellationToken ct)
+        Func<System.Diagnostics.ProcessStartInfo, CancellationToken, Task<QuotaProvider>> read, long nowTicks, CancellationToken ct, bool woken = false)
     {
         foreach (var (_, _, x) in _extraCodex)
         {
-            if (nowTicks < x.NextLive) continue;
+            if (!woken && nowTicks < x.NextLive) continue;
             // a folder that isn't there says so on its card: Codex is not started for it
             var outcome = !Directory.Exists(x.Home) ? CodexLiveOutcome.Skipped : await x.Monitor.RefreshCodexOnceAsync(findTool, (path, c) =>
             {
