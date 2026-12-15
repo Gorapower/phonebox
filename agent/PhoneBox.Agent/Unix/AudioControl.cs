@@ -16,6 +16,8 @@ public sealed partial class AudioControl : IDisposable
     internal const int WatchedMaxAgeMs = 30_000;
     internal const long WatchIdleMs = 10_000;  // stopped once no panel has asked for this long
     internal const long WatchRetryMs = 30_000; // one that could not start, or ended, is tried again after this
+    // pactl reports nothing until it has connected and subscribed: until then the volume is still read every 900 ms
+    internal const long WatchSettleMs = 2_000;
     // lines to the first callback, the second when it ends (never from inside the call: _watch is only set once it
     // returns, so that end would be dropped)
     private readonly Func<Action<string>, Action, IDisposable?>? _listen;
@@ -24,7 +26,7 @@ public sealed partial class AudioControl : IDisposable
     private IDisposable? _watch;       // guarded by _watchLock
     private long _watchGen;            // guarded by _watchLock: an end reported by a stopped or replaced watcher is stale
     private Timer? _watchSweep;        // guarded by _watchLock
-    private long _watchRetryAt = long.MinValue / 2, _lastAsked; // guarded by _watchLock
+    private long _watchRetryAt = long.MinValue / 2, _lastAsked, _watchStartedAt; // guarded by _watchLock
     private bool _disposed;            // guarded by _watchLock: nothing is started again while the agent stops
     private bool _changed;             // a change was reported since the last read started; guarded by _lock
     // An output macOS cannot control in-process (a display's or soundbar's own volume over HDMI) is read by starting
@@ -205,10 +207,10 @@ public sealed partial class AudioControl : IDisposable
     internal AudioSnapshot? KnownReading() { lock (_lock) return _at != 0 ? _cached : null; }
 
     /// <summary>
-    /// Takes a known volume as the current reading and drops any read that started before it. A dropped read may have
-    /// been the one for a change pactl subscribe reported, so the next frame reads again.
+    /// Takes a known volume as the current reading and drops any read that started before it. That read, or one that
+    /// landed while the action ran, may have carried a change from elsewhere, so the next frame reads again.
     /// </summary>
-    private void Remember(AudioSnapshot s) { lock (_lock) { if (_refreshingGen != -1) _changed = true; _cached = s; _at = _now(); _gen++; } }
+    private void Remember(AudioSnapshot s) { lock (_lock) { _changed = true; _cached = s; _at = _now(); _gen++; } }
 
     public bool Step(int delta) => Current() is { } s && SetVolume(s.Volume + delta);
 
@@ -243,7 +245,7 @@ public sealed partial class AudioControl : IDisposable
     private void Invalidate() { lock (_lock) { _at = 0; _gen++; } }
 
     /// <summary>
-    /// Whether a watcher reports changes now, starting one when none runs. Every caller is a panel asking, so this also
+    /// Whether a watcher reports changes now (it started <see cref="WatchSettleMs"/> ago), starting one when none runs. Every caller is a panel asking, so this also
     /// keeps it running until <see cref="SweepWatch"/> finds nobody asked for <see cref="WatchIdleMs"/>.
     /// </summary>
     private bool Watching()
@@ -254,15 +256,16 @@ public sealed partial class AudioControl : IDisposable
         {
             if (_disposed) return false;
             _lastAsked = now;
-            if (_watch is not null) return true;
+            if (_watch is not null) return now - _watchStartedAt >= WatchSettleMs;
             if (now < _watchRetryAt) return false; // reading every 900 ms until then
             var gen = ++_watchGen;
             // an end reported while this is still starting waits for _watchLock, so it finds _watch set
             _watch = _listen(line => { if (IsPactlChange(line)) lock (_lock) _changed = true; }, () => WatchEnded(gen));
             if (_watch is null) { _watchRetryAt = now + WatchRetryMs; return false; }
             _watchSweep ??= new Timer(_ => SweepWatch(), null, WatchIdleMs, WatchIdleMs);
+            _watchStartedAt = now;
             lock (_lock) _changed = true; // what happened while nobody watched is unknown
-            return true;
+            return false;
         }
     }
 

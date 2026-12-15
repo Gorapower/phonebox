@@ -184,7 +184,7 @@ public class AudioCacheTests
     }
 
     [Fact]
-    public void AMuteThatDropsTheReadOfAReportedChangeLeavesThatReadPending()
+    public void AMuteIsFollowedByAReadEvenWhenItDropsTheReadOfAReportedChange()
     {
         var pactl = new FakeSubscribe();
         using var gate = new ManualResetEventSlim(false);
@@ -198,6 +198,7 @@ public class AudioCacheTests
             toggleMute: () => true, listen: (l, _) => { line = l; return pactl; }, now: () => pactl.Now);
 
         Frame(audio);
+        pactl.Now += 5_000;
         Volatile.Write(ref volume, 60); // the keyboard's volume keys
         line!("Event 'change' on sink #52");
         audio.Snapshot(); // starts the read of that change, which is still running when...
@@ -209,6 +210,30 @@ public class AudioCacheTests
         Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
         Assert.Equal(3, Volatile.Read(ref reads));
         Assert.Equal(60, audio.Snapshot()!.Volume);
+
+        // with no read running too: one may have landed while the mute ran, and the mute's own reading would hide it
+        Assert.True(audio.ToggleMute());
+        Frame(audio);
+        Assert.Equal(4, Volatile.Read(ref reads));
+    }
+
+    [Fact]
+    public void UntilPactlSubscribeHasHadTimeToSubscribeTheVolumeIsStillReadEvery900Ms()
+    {
+        var pactl = new FakeSubscribe();
+        using var audio = pactl.Audio();
+
+        Frame(audio); // starts the watcher and reads once
+        pactl.Now += 900;
+        Frame(audio); // a change before pactl subscribed would not be reported
+        pactl.Now += 900;
+        Frame(audio);
+        Assert.Equal(3, pactl.Reads);
+        pactl.Now += AudioControl.WatchSettleMs;
+        Frame(audio);
+        pactl.Now += 5_000;
+        Frame(audio);
+        Assert.Equal(3, pactl.Reads); // from then on only a reported change is read
     }
 
     [Fact]
