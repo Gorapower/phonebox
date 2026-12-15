@@ -153,6 +153,33 @@ public class ConfigTests
         Assert.Equal("work", Assert.Single(c.Claude.ExtraCredentialDirs).Label);
     }
 
+    [Fact]
+    public void ExtraCodexHomesAreNormalizedLikeTheClaudeFoldersAndNeverReachThePhone()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { codexBar = new { extraCodexHomes = new object?[]
+        {
+            new { label = " work ", dir = " ~/.codex-work " }, new { label = "", dir = Dir("blank") }, new { label = "y", dir = "" },
+            new { label = "again", dir = "~/.codex-work/" }, new { label = "relative", dir = "codex-x" },
+            new { label = "default", dir = "~/.codex" }, new { label = "dots", dir = "~/x/../.codex" }, null,
+            new { label = "WORK", dir = Dir("b") }, new { label = "a-label-longer-than-twenty", dir = Dir("c") },
+            new { label = "nul", dir = Dir("a\0b") }, new { label = "home", dir = Dir("codex-home") },
+        } } }));
+        Assert.Equal(["work", "home"], c.CodexBar.ExtraCodexHomes.Select(d => d.Label));
+        Assert.Equal("~/.codex-work", c.CodexBar.ExtraCodexHomes[0].Dir);
+        Assert.Empty(Load("{}").CodexBar.ExtraCodexHomes);
+
+        var many = Load(JsonSerializer.Serialize(new { codexBar = new { extraCodexHomes =
+            Enumerable.Range(0, 12).Select(i => new { label = "p" + i, dir = Dir("codex-" + i) }) } }));
+        Assert.Equal(10, many.CodexBar.ExtraCodexHomes.Length);
+
+        // the phone gets the rest of codexBar, never a folder
+        var json = JsonSerializer.Serialize(c.ToPublic(), ConfigStore.WriteOpts);
+        Assert.DoesNotContain("codex-work", json);
+        Assert.DoesNotContain("codex-home", json);
+        Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("extraCodexHomes", out _));
+    }
+
     [Fact(DisplayName = "A batteries section that is not an object reads as the defaults, and the rest still loads")]
     public void ABatteriesSectionThatIsNotAnObjectReadsAsTheDefaults()
     {
