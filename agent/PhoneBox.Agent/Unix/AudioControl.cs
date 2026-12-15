@@ -16,7 +16,8 @@ public sealed partial class AudioControl : IDisposable
     internal const int WatchedMaxAgeMs = 30_000;
     internal const long WatchIdleMs = 10_000;  // stopped once no panel has asked for this long
     internal const long WatchRetryMs = 30_000; // one that could not start, or ended, is tried again after this
-    // lines to the first callback, the second when it ends (never from inside the call: it waits for _watchLock)
+    // lines to the first callback, the second when it ends (never from inside the call: _watch is only set once it
+    // returns, so that end would be dropped)
     private readonly Func<Action<string>, Action, IDisposable?>? _listen;
     private readonly Func<long> _now;
     private readonly Lock _watchLock = new();
