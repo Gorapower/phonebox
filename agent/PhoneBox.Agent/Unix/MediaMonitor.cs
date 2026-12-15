@@ -236,7 +236,7 @@ public sealed class MediaMonitor : BackgroundService
                 return;
             }
             if (_macArtKey.Length > 0) { _macArtKey = ""; _macArtEncoded = ""; _artUrl = "\0"; }
-            art = SandboxedArtUrl(art, _readPlayer, PlayerRoot);
+            if (OperatingSystem.IsLinux()) art = SandboxedArtUrl(art, _readPlayer, PlayerRoot);
             var artKey = ArtKey(art);
             var trusted = OperatingSystem.IsLinux() && IsTrustedArtOrigin(art, _config?.Get().MediaArtworkOrigin);
             // a local server's artwork that could not be read (the server was restarting) is tried again after a wait
@@ -1083,7 +1083,8 @@ public sealed class MediaMonitor : BackgroundService
     /// A sandboxed player's art file, as the agent can read it. A browser installed as a Snap has a /tmp of its own, so
     /// the file:///tmp/... it names is not there for the agent (#1216); the same file is under the player's root,
     /// /proc/PID/root, which the user can read. Only a name the allow-list already lets through
-    /// (<see cref="HasAllowedArtExtension"/>) is looked for there, and only when it is missing on this side.
+    /// (<see cref="HasAllowedArtExtension"/>) is looked for there, and only when it is missing on this side. Tested with
+    /// Snap only: a Flatpak player is untested.
     /// </summary>
     internal static string SandboxedArtUrl(string url, string? player, Func<string, string?> rootOf)
     {
