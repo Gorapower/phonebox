@@ -80,7 +80,8 @@ public sealed partial class AudioControl : IDisposable
             // another output was chosen: what the old one did says nothing about it, so read it now and drop reads in flight
             if (output != _lastOutput) { _lastOutput = output; _failures = 0; _at = 0; _gen++; }
             cached = _cached; gen = _gen;
-            var maxAge = watched ? WatchedMaxAgeMs
+            // a failed reading (wpctl timed out under load) is retried as before, not kept until the next change
+            var maxAge = watched && cached is not null ? WatchedMaxAgeMs
                 : !_slowReadsForUncontrollable || cached is { CanControl: true } ? MaxAgeMs
                 : cached is null ? FailedReadMaxAgeMs(_failures)
                 : SlowReadMaxAgeMs;

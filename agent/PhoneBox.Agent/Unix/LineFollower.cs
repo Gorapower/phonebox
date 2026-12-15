@@ -63,6 +63,9 @@ internal sealed class LineFollower : IChangeWatch
     {
         _ended = true;
         try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { }
+        // the pipes stay open until a GC otherwise (as in ToolProcess)
+        try { _process.StandardOutput.Close(); } catch { }
+        try { _process.StandardError.Close(); } catch { }
         _process.Dispose();
     }
 }

@@ -173,6 +173,22 @@ public class AudioCacheTests
     }
 
     [Fact]
+    public void WithAWatcherAFailedReadingIsStillRetriedEverySecond()
+    {
+        var reads = 0;
+        var watch = new FakeWatch();
+        using var audio = new AudioControl(() => Interlocked.Increment(ref reads) == 1 ? null : new AudioSnapshot(42, false),
+            startWatch: _ => watch);
+
+        audio.Snapshot(); // wpctl timed out under load: nothing read
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 1 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Thread.Sleep(1100);
+        audio.Snapshot();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 2 && !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.Equal(42, audio.Snapshot()?.Volume);
+    }
+
+    [Fact]
     public void DisposingStopsTheWatcher()
     {
         var watch = new FakeWatch();

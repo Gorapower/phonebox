@@ -194,7 +194,7 @@ public sealed class MediaMonitor : BackgroundService
         await _pollGate.WaitAsync(ct);
         // a control that waited here for the loop's own reading uses that one instead of starting the tools again
         if (onlyIfStale && !IsStale(Interlocked.Read(ref _lastReading), Environment.TickCount64)) { _pollGate.Release(); return; }
-        var before = _snap;
+        var before = Reading(); // carried forward while following: a reading 10 s later is not a seek
         // fresh from when the players were asked, not from when the artwork finished loading
         var asked = Environment.TickCount64;
         try
