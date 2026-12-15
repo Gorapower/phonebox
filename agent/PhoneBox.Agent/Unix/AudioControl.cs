@@ -331,8 +331,9 @@ public sealed partial class AudioControl : IDisposable
         }
         var vol2 = PercentRe().Match(Sh.Run("pactl", "get-sink-volume", "@DEFAULT_SINK@") ?? "");
         if (!vol2.Success) return null;
-        var muted = (Sh.Run("pactl", "get-sink-mute", "@DEFAULT_SINK@") ?? "").Contains("yes");
-        return new AudioSnapshot(int.Parse(vol2.Groups[1].Value), muted);
+        // a mute query that failed is a failed reading (read again soon), not "unmuted" kept until the next change
+        if (Sh.Run("pactl", "get-sink-mute", "@DEFAULT_SINK@") is not { } mute) return null;
+        return new AudioSnapshot(int.Parse(vol2.Groups[1].Value), mute.Contains("yes"));
     }
 
     [GeneratedRegex(@"Volume:\s*([\d.]+)(\s*\[MUTED\])?")] private static partial Regex WpctlRe();
