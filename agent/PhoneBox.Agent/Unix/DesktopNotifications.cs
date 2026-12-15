@@ -103,9 +103,11 @@ internal sealed partial class DesktopNotifications : IDisposable
     /// <summary>
     /// Starts a tool that reports changes one line at a time (dbus-monitor here, <c>pactl subscribe</c> for the volume):
     /// lines to <paramref name="line"/> on a thread of its own, <paramref name="ended"/> once its output ends. Disposing
-    /// the result stops it. Null when it could not be started.
+    /// the result stops it. Null when it could not be started. <paramref name="cLocale"/> keeps a translated tool's lines
+    /// in English.
     /// </summary>
-    internal static IDisposable? WatchLines(string tool, IReadOnlyList<string> args, Action<string> line, Action ended, string threadName)
+    internal static IDisposable? WatchLines(string tool, IReadOnlyList<string> args, Action<string> line, Action ended, string threadName,
+        bool cLocale = false)
     {
         var psi = new ProcessStartInfo(tool)
         {
@@ -113,6 +115,7 @@ internal sealed partial class DesktopNotifications : IDisposable
             WorkingDirectory = AppPaths.NeutralCwd,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (cLocale) psi.Environment["LC_ALL"] = "C";
         Process? process = null;
         try
         {

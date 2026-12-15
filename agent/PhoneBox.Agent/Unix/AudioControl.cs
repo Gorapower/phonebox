@@ -16,7 +16,8 @@ public sealed partial class AudioControl : IDisposable
     internal const int WatchedMaxAgeMs = 30_000;
     internal const long WatchIdleMs = 10_000;  // stopped once no panel has asked for this long
     internal const long WatchRetryMs = 30_000; // one that could not start, or ended, is tried again after this
-    private readonly Func<Action<string>, Action, IDisposable?>? _listen; // lines to the first callback, the second when it ends
+    // lines to the first callback, the second when it ends (never from inside the call: it waits for _watchLock)
+    private readonly Func<Action<string>, Action, IDisposable?>? _listen;
     private readonly Func<long> _now;
     private readonly Lock _watchLock = new();
     private IDisposable? _watch;       // guarded by _watchLock
@@ -294,7 +295,8 @@ public sealed partial class AudioControl : IDisposable
     /// <summary><c>pactl subscribe</c> when this is Linux with pactl, or null: then the volume is read every 900 ms.</summary>
     private static Func<Action<string>, Action, IDisposable?>? LinuxListen() =>
         OperatingSystem.IsLinux() && Sh.Which("pactl") is { } pactl
-            ? (line, ended) => DesktopNotifications.WatchLines(pactl, ["subscribe"], line, ended, "PhoneBox volume watch")
+            // pactl translates its event lines ("Ereignis »change« auf Ziel #52"), as PulseDeckAudio's listings
+            ? (line, ended) => DesktopNotifications.WatchLines(pactl, ["subscribe"], line, ended, "PhoneBox volume watch", cLocale: true)
             : null;
 
     /// <summary>A line of <c>pactl subscribe</c> about an output or the server (its default output); not clients or streams.</summary>
