@@ -700,8 +700,6 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.claude.watchWsl": "Pantau juga Claude Code di WSL: sesinya, dan login-nya untuk kuota saat Windows tidak punya (distro yang berhenti tidak pernah dijalankan untuk ini)",
       "s.claude.extraDirs": "Akun Claude Code lain untuk kuota, sesi, dan permintaan izin: label dan folder yang dipakai sebagai CLAUDE_CONFIG_DIR. Hanya label yang dikirim ke ponsel. Label adalah bagian dari id kartu: mengganti label mengubah id, jadi pilih ulang akunnya di widget yang memakainya.",
       "s.claude.extraDirsAdd": "＋ Tambah akun",
-      "s.quotas.codexHomes": "Profil Codex lain untuk kuota dan sesi: label dan folder yang dipakai sebagai CODEX_HOME. Hanya label yang dikirim ke ponsel. Label adalah bagian dari id kartu: mengganti label mengubah id, jadi pilih ulang profilnya di widget yang memakainya.",
-      "s.quotas.codexHomesAdd": "＋ Tambah profil",
       "s.claude.hookTargets": "Pasang hook dan Hapus hook menulis ke file berikut:",
       "s.claude.hookTargetMissing": "folder tidak ditemukan, dilewati",
       "s.claude.hookTargetStopped": "distro tidak berjalan",

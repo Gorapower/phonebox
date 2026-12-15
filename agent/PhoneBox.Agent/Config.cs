@@ -223,7 +223,7 @@ public sealed class AgentConfig
     {
         weather = Weather,
         // never the extra Codex homes: their folders stay on this computer (the quota cards carry the labels)
-        codexBar = new { CodexBar.Providers, CodexBar.Rotate, CodexBar.PageSize, CodexBar.RotateInterval, CodexBar.CodexLiveQuota },
+        codexBar = CodexBar.ForPhone(),
         night = Night,
         display = Display.ForPhone(standbyForPhone && DeviceSerial is { Length: > 0 } serial && UsesUsbDevice(serial), PhoneFor(deviceId)),
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
@@ -2944,6 +2944,10 @@ public sealed class CodexBarConfig
     /// <summary>Other Codex homes (CODEX_HOME), each with a quota card of its own next to ~/.codex and its sessions marked
     /// with its label. Paths stay on this computer; the phone only sees the labels.</summary>
     public ClaudeCredentialDir[] ExtraCodexHomes { get; set; } = [];
+
+    /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/>: a new field goes here too, unless it must stay on
+    /// this computer (a test checks that nothing else is left out).</summary>
+    public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota };
 }
 
 /// <summary>

@@ -700,8 +700,6 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.claude.watchWsl": "WSL의 Claude Code도 확인: 세션, 그리고 Windows에 로그인이 없을 때 사용량 한도용 로그인 (중지된 배포판은 이를 위해 절대 시작되지 않음)",
       "s.claude.extraDirs": "할당량, 세션, 권한 요청용 다른 Claude Code 계정: 레이블과 CLAUDE_CONFIG_DIR로 쓰는 폴더. 휴대폰에는 레이블만 전달됩니다. 레이블은 카드 id의 일부입니다. 이름을 바꾸면 id가 바뀌므로 이 계정을 쓰는 위젯에서 다시 선택하세요.",
       "s.claude.extraDirsAdd": "＋ 계정 추가",
-      "s.quotas.codexHomes": "할당량과 세션용 다른 Codex 프로필: 레이블과 CODEX_HOME으로 쓰는 폴더. 휴대폰에는 레이블만 전달됩니다. 레이블은 카드 id의 일부입니다. 이름을 바꾸면 id가 바뀌므로 이 프로필을 쓰는 위젯에서 다시 선택하세요.",
-      "s.quotas.codexHomesAdd": "＋ 프로필 추가",
       "s.claude.hookTargets": "후크 설치와 후크 제거는 다음 파일에 씁니다:",
       "s.claude.hookTargetMissing": "폴더를 찾을 수 없어 건너뜀",
       "s.claude.hookTargetStopped": "배포판이 실행 중이 아님",

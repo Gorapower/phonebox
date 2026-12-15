@@ -700,8 +700,6 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.claude.watchWsl": "WSL 内の Claude Code も監視：そのセッションと、Windows にサインインがない場合のクォータ用サインイン（停止中のディストリビューションがこのために起動されることはありません）",
       "s.claude.extraDirs": "クォータ、セッション、権限リクエスト用のほかの Claude Code アカウント：ラベルと、CLAUDE_CONFIG_DIR として使うフォルダー。電話に送られるのはラベルだけです。ラベルはカード ID の一部です。名前を変えると ID が変わるので、そのアカウントを使うウィジェットで選び直してください。",
       "s.claude.extraDirsAdd": "＋ アカウントを追加",
-      "s.quotas.codexHomes": "クォータとセッション用のほかの Codex プロファイル：ラベルと、CODEX_HOME として使うフォルダー。電話に送られるのはラベルだけです。ラベルはカード ID の一部です。名前を変えると ID が変わるので、そのプロファイルを使うウィジェットで選び直してください。",
-      "s.quotas.codexHomesAdd": "＋ プロファイルを追加",
       "s.claude.hookTargets": "「フックをインストール」と「フックを削除」は次のファイルに書き込みます：",
       "s.claude.hookTargetMissing": "フォルダーが見つからないため、スキップしました",
       "s.claude.hookTargetStopped": "ディストリビューションが起動していません",
