@@ -131,9 +131,10 @@ public sealed class MediaMonitor : BackgroundService
         return Reading();
     }
 
-    // while a follower runs, the reading can be up to IdlePoll old
+    // while a follower runs, the reading can be up to IdlePoll old; carried forward also once it stopped or ended, until
+    // the next reading replaces it, so the bar does not jump back meanwhile
     private MediaSnapshot? Reading() =>
-        Volatile.Read(ref _follow) is { Running: true } ? AsOfNow(_snap, System.Diagnostics.Stopwatch.GetTimestamp()) : _snap;
+        Volatile.Read(ref _follow) is not null ? AsOfNow(_snap, System.Diagnostics.Stopwatch.GetTimestamp()) : _snap;
 
     /// <summary>
     /// A playing reading carried forward to <paramref name="now"/> (Stopwatch ticks) once it is over a second old. The panel

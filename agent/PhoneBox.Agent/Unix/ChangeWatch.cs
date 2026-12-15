@@ -17,7 +17,7 @@ internal sealed class ChangeWatch : IDisposable
     private readonly Func<long> _now;
     private readonly Lock _lock = new();
     private IDisposable? _watch;  // guarded by _lock
-    private long _gen;            // a stopped or replaced tool's lines and end are stale; written under _lock
+    private long _gen;            // guarded by _lock: a stopped or replaced tool's lines and end are stale
     private Timer? _sweep;        // guarded by _lock
     private long _retryAt = long.MinValue / 2, _lastAsked, _startedAt; // guarded by _lock
     private bool _disposed;       // guarded by _lock: nothing is started again while the agent stops
@@ -56,7 +56,8 @@ internal sealed class ChangeWatch : IDisposable
             var gen = ++_gen;
             _started?.Invoke();
             // an end reported while this is still starting waits for _lock, so it finds _watch set
-            _watch = _start(l => { if (Interlocked.Read(ref _gen) == gen) _line(l); }, () => Ended(gen));
+            // a line is handled under the lock, so a stale one cannot land after a stop or the next start's reset
+            _watch = _start(l => { lock (_lock) if (_gen == gen) _line(l); }, () => Ended(gen));
             if (_watch is null) { _retryAt = now + _retryMs; return false; }
             _sweep ??= new Timer(_ => Sweep(), null, _idleMs, _idleMs);
             _startedAt = now;
@@ -76,7 +77,7 @@ internal sealed class ChangeWatch : IDisposable
         lock (_lock)
         {
             if (gen != _gen || _watch is null) return;
-            Interlocked.Increment(ref _gen);
+            _gen++;
             _watch.Dispose(); _watch = null;
             _retryAt = _now() + _retryMs;
         }
@@ -92,7 +93,7 @@ internal sealed class ChangeWatch : IDisposable
 
     private void Stop()
     {
-        Interlocked.Increment(ref _gen);
+        _gen++;
         _watch?.Dispose(); _watch = null;
         _sweep?.Dispose(); _sweep = null;
     }
