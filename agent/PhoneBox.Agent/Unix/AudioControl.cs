@@ -50,8 +50,13 @@ public sealed partial class AudioControl : IDisposable
     // only macOS reads through osascript; on Linux a missing reading is a sink that is briefly gone and is retried at once
     private readonly bool _slowReadsForUncontrollable;
 
-    public AudioControl() : this(Read, null, null, OperatingSystem.IsMacOS(), OperatingSystem.IsMacOS() ? MacAudioProbe.SelectedOutputId : null,
-        OperatingSystem.IsLinux() ? StartLinuxWatch : null) { }
+    public AudioControl(IHostApplicationLifetime? life = null) : this(Read, null, null, OperatingSystem.IsMacOS(),
+        OperatingSystem.IsMacOS() ? MacAudioProbe.SelectedOutputId : null, OperatingSystem.IsLinux() ? StartLinuxWatch : null)
+    {
+        // stopped as the agent begins to stop, not only when the services are disposed: a child of the agent ignores SIGPIPE
+        // (inherited), so a pw-dump left behind would not end when its output closes
+        life?.ApplicationStopping.Register(Dispose);
+    }
 
     /// <summary>For tests: a fake reader (and optionally setter, mute toggle and watcher) instead of osascript / wpctl / pactl.</summary>
     internal AudioControl(Func<AudioSnapshot?> read, Func<int, int?>? set = null, Func<bool>? toggleMute = null, bool slowReadsForUncontrollable = false,
