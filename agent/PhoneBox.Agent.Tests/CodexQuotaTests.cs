@@ -159,6 +159,14 @@ public sealed class CodexQuotaTests : IDisposable
         // a refresh from the phone re-reads every home at once, back-off or not
         await agent.ExtraCodexLiveTickAsync(() => "codex", Read, 1_000_000 + QuotaMonitor.CodexLiveIntervalMs, default, woken: true);
         Assert.Equal([workHome, brokenHome, brokenHome, workHome, workHome, brokenHome], asked);
+
+        // a home removed after a good reading doesn't keep showing that reading
+        Directory.Delete(workHome, true);
+        agent.ExtraCodexTick([new() { Label = "work", Dir = workHome }, new() { Label = "broken", Dir = brokenHome }]);
+        await agent.ExtraCodexLiveTickAsync(() => "codex", Read, 1_000_000 + QuotaMonitor.CodexLiveIntervalMs, default, woken: true);
+        var gone = Assert.Single(agent.Snapshot(), p => p.Id == "codex@work");
+        Assert.Empty(gone.Limits);
+        Assert.NotNull(gone.Error);
     }
 
     [Fact]

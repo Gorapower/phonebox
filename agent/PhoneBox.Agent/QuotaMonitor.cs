@@ -402,11 +402,15 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         long next = 0;
         var failures = 0;
         var wakes = Wake.Count;
+        var wasEnabled = false;
         while (!ct.IsCancellationRequested)
         {
-            var woken = Wake.Count != wakes; // /api/refresh re-reads the extra homes too
+            var enabled = IsCodexLiveEnabled();
+            // /api/refresh, or live quota turned back on, re-reads the extra homes too, back-off or not
+            var woken = Wake.Count != wakes || (enabled && !wasEnabled);
             wakes = Wake.Count;
-            if (!IsCodexLiveEnabled())
+            wasEnabled = enabled;
+            if (!enabled)
             {
                 _codexLive = null;
                 _codexLiveError = null;
@@ -901,8 +905,10 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         foreach (var (_, _, x) in _extraCodex)
         {
             if (!woken && nowTicks < x.NextLive) continue;
-            // a folder that isn't there says so on its card: Codex is not started for it
-            var outcome = !Directory.Exists(x.Home) ? CodexLiveOutcome.Skipped : await x.Monitor.RefreshCodexOnceAsync(findTool, (path, c) =>
+            // a folder that isn't there says so on its card (no earlier live reading stands in): Codex is not started for it
+            var missing = !Directory.Exists(x.Home);
+            if (missing) x.Monitor._codexLive = null;
+            var outcome = missing ? CodexLiveOutcome.Skipped : await x.Monitor.RefreshCodexOnceAsync(findTool, (path, c) =>
             {
                 var start = CodexQuota.StartInfo(path);
                 start.Environment["CODEX_HOME"] = x.Home;
@@ -921,8 +927,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     private IEnumerable<QuotaProvider> ExtraCodexView(long now) => _extraCodex.Select(x =>
     {
         var p = x.Codex.Monitor.CodexSnapshot(now) ?? Fail("codex", "Codex", "No Codex sessions in this folder");
-        // the phone gets the label, never the folder, even when a file error names it
-        return p with { Id = "codex@" + x.Label, Name = "Codex · " + x.Label, Error = p.Error?.Replace(x.Codex.Home, "CODEX_HOME") };
+        // the phone gets the label, never the folder or a file in it, even when a file error names one
+        var error = p.Error is { } e && e.Contains(x.Codex.Home) ? "Codex sessions in this folder can't be read" : p.Error;
+        return p with { Id = "codex@" + x.Label, Name = "Codex · " + x.Label, Error = error };
     });
 
     private const string RefusedMessage = "Anthropic did not accept the sign-in; it will refresh when Claude Code runs";
