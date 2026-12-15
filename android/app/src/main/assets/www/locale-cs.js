@@ -700,8 +700,6 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.claude.watchWsl": "Sledovat také Claude Code ve WSL: jeho relace a přihlášení pro kvótu, když Windows žádné nemá (zastavená distribuce se kvůli tomu nikdy nespouští)",
       "s.claude.extraDirs": "Další účty Claude Code pro kvótu, relace a žádosti o oprávnění: štítek a složka použitá jako CLAUDE_CONFIG_DIR. Do telefonu se dostane jen štítek. Štítek je součástí id karty: přejmenování id změní, proto účet ve widgetech, které ho používají, vyberte znovu.",
       "s.claude.extraDirsAdd": "＋ Přidat účet",
-      "s.quotas.codexHomes": "Další profily Codex pro kvótu a relace: štítek a složka použitá jako CODEX_HOME. Do telefonu se dostane jen štítek. Štítek je součástí id karty: přejmenování id změní, proto profil ve widgetech, které ho používají, vyberte znovu.",
-      "s.quotas.codexHomesAdd": "＋ Přidat profil",
       "s.claude.hookTargets": "Instalovat hook a Odebrat hook zapisují do těchto souborů:",
       "s.claude.hookTargetMissing": "složka nenalezena, přeskočeno",
       "s.claude.hookTargetStopped": "distribuce neběží",

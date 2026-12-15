@@ -178,6 +178,13 @@ public class ConfigTests
         Assert.DoesNotContain("codex-work", json);
         Assert.DoesNotContain("codex-home", json);
         Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("extraCodexHomes", out _));
+
+        // every other codexBar field reaches the phone, so a new one is not dropped without notice
+        // null fields too: WriteOpts would leave a null default out of both lists
+        var all = new JsonSerializerOptions(ConfigStore.WriteOpts) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
+        var full = JsonSerializer.SerializeToElement(new CodexBarConfig(), all).EnumerateObject().Select(p => p.Name);
+        var phone = JsonSerializer.SerializeToElement(new CodexBarConfig().ForPhone(), all).EnumerateObject().Select(p => p.Name);
+        Assert.Equal(full.Where(n => n != "extraCodexHomes").Order(), phone.Order());
     }
 
     [Fact(DisplayName = "A batteries section that is not an object reads as the defaults, and the rest still loads")]

@@ -685,8 +685,6 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.claude.watchWsl": "Urmărește și Claude Code în WSL: sesiunile lui și autentificarea pentru cotă când Windows nu are una (o distribuție oprită nu este pornită niciodată pentru asta)",
       "s.claude.extraDirs": "Alte conturi Claude Code pentru cotă, sesiuni și solicitări de permisiune: o etichetă și dosarul folosit ca CLAUDE_CONFIG_DIR. Doar eticheta ajunge pe telefon. Eticheta face parte din id-ul cardului: dacă o redenumești, id-ul se schimbă, așa că alege din nou contul în widgeturile setate pe el.",
       "s.claude.extraDirsAdd": "＋ Adaugă un cont",
-      "s.quotas.codexHomes": "Alte profiluri Codex pentru cotă și sesiuni: o etichetă și dosarul folosit ca CODEX_HOME. Doar eticheta ajunge pe telefon. Eticheta face parte din id-ul cardului: dacă o redenumești, id-ul se schimbă, așa că alege din nou profilul în widgeturile setate pe el.",
-      "s.quotas.codexHomesAdd": "＋ Adaugă un profil",
       "s.claude.hookTargets": "„Instalează hookul” și „Elimină hookul” scriu în aceste fișiere:",
       "s.claude.hookTargetMissing": "dosar negăsit, omis",
       "s.claude.hookTargetStopped": "distribuția nu rulează",

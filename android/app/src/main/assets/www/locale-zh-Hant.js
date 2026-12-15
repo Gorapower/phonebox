@@ -700,8 +700,6 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.claude.watchWsl": "同時監視 WSL 中的 Claude Code：其工作階段，以及在 Windows 沒有登入時用於額度的登入（絕不會為此啟動已停止的發行版）",
       "s.claude.extraDirs": "用於配額、工作階段和權限請求的其他 Claude Code 帳號：一個標籤和用作 CLAUDE_CONFIG_DIR 的資料夾。只有標籤會傳送到手機。標籤是卡片 id 的一部分：重新命名會改變 id，請在使用該帳號的小工具中重新選擇。",
       "s.claude.extraDirsAdd": "＋ 新增帳號",
-      "s.quotas.codexHomes": "用於配額和工作階段的其他 Codex 設定檔：一個標籤和用作 CODEX_HOME 的資料夾。只有標籤會傳送到手機。標籤是卡片 id 的一部分：重新命名會改變 id，請在使用該設定檔的小工具中重新選擇。",
-      "s.quotas.codexHomesAdd": "＋ 新增設定檔",
       "s.claude.hookTargets": "「安裝鉤子」和「移除鉤子」會寫入以下檔案：",
       "s.claude.hookTargetMissing": "找不到資料夾，已略過",
       "s.claude.hookTargetStopped": "發行版未執行",

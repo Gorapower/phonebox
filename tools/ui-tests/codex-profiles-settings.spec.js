@@ -17,6 +17,10 @@ test('profiles can be added, edited and removed, and are saved as label and fold
   const rows = page.locator('#codexHomeList .cdir-row');
   await expect(rows).toHaveCount(1);
   await expect(rows.nth(0).locator('input').nth(1)).toHaveValue('~/.codex-work');
+  // grouped under the Other accounts heading, with its strings from locale-zz-codex-profiles.js
+  const field = page.locator('.field', { has: page.locator('#codexHomeList') });
+  await expect(field.locator('label').first()).toHaveText('Other accounts');
+  await expect(page.locator('#codexHomeAdd')).toHaveText('＋ Add a profile');
 
   await page.locator('#codexHomeAdd').click();
   await expect(rows).toHaveCount(2);
