@@ -1091,8 +1091,7 @@ public sealed class MediaMonitor : BackgroundService
             || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.IsUnc) return url;
         var path = Uri.UnescapeDataString(uri.AbsolutePath);
         if (!IsAbsolutePosix(path) || !HasAllowedArtExtension(path) || File.Exists(path) || rootOf(player) is not { } root) return url;
-        var inRoot = root + path;
-        return File.Exists(inRoot) ? new Uri(inRoot).AbsoluteUri : url;
+        return File.Exists(root + path) ? "file://" + root + uri.AbsolutePath : url;
     }
 
     /// <summary>The player whose root was last looked up, and that root, so D-Bus is asked once per player.</summary>
@@ -1104,10 +1103,11 @@ public sealed class MediaMonitor : BackgroundService
     /// </summary>
     private string? PlayerRoot(string player)
     {
-        if (_playerRoot.Player != player)
+        // a player that restarted under the same name is looked up again
+        if (_playerRoot.Player != player || _playerRoot.Root is { } known && !Directory.Exists(known))
         {
             var reply = Sh.Run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                "GetConnectionUnixProcessID", "s", "org.mpris.MediaPlayer2." + player)?.Trim().Split(' ');
+                "GetConnectionUnixProcessID", "s", "org.mpris.MediaPlayer2." + player)?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             _playerRoot = (player, reply is ["u", var pid] && int.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
                 ? $"/proc/{id}/root" : null);
         }
