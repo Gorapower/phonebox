@@ -6130,7 +6130,8 @@ $('claudeDirAdd').onclick = () => {
 };
 // Extra Codex homes (CODEX_HOME), the same rows: blank rows are dropped by the agent when saving
 function renderCodexHomes() {
-  const homes = cfg.codexBar.extraCodexHomes ??= [];
+  // an entry pasted as null (Advanced › Apply JSON) is dropped by the agent too
+  const homes = cfg.codexBar.extraCodexHomes = (cfg.codexBar.extraCodexHomes ?? []).filter(Boolean);
   $('codexHomeList').replaceChildren(...homes.map((d, i) => h('div', { class: 'cdir-row' },
     h('input', { type: 'text', value: d.label || '', placeholder: 'work', maxlength: '20', oninput: (e) => { d.label = e.target.value; changed(); } }),
     h('input', { type: 'text', value: d.dir || '', placeholder: '~/.codex-work', spellcheck: 'false', oninput: (e) => { d.dir = e.target.value.trim(); changed(); } }),
