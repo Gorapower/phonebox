@@ -122,12 +122,16 @@ internal sealed partial class DesktopNotifications : IDisposable
             process = Process.Start(psi);
             if (process is null) return null;
             var p = process;
-            _ = p.StandardError.ReadToEndAsync();
+            // Process.Dispose leaves the redirected readers open until they are collected (see ToolProcess): each is
+            // closed once its output ended, as a watcher is stopped and started again with every panel
+            var stderr = p.StandardError;
+            _ = stderr.ReadToEndAsync().ContinueWith(_ => stderr.Dispose(), TaskScheduler.Default);
+            var stdout = p.StandardOutput;
             new Thread(() =>
             {
-                try { while (p.StandardOutput.ReadLine() is { } l) line(l); }
+                try { while (stdout.ReadLine() is { } l) line(l); }
                 catch { }
-                finally { ended(); }
+                finally { try { stdout.Dispose(); } catch { } ended(); }
             }) { IsBackground = true, Name = threadName }.Start();
             return new Stopper(p);
         }

@@ -184,6 +184,34 @@ public class AudioCacheTests
     }
 
     [Fact]
+    public void AMuteThatDropsTheReadOfAReportedChangeLeavesThatReadPending()
+    {
+        var pactl = new FakeSubscribe();
+        using var gate = new ManualResetEventSlim(false);
+        Action<string>? line = null;
+        int reads = 0, volume = 20;
+        using var audio = new AudioControl(() =>
+            {
+                if (Interlocked.Increment(ref reads) == 2) gate.Wait(TimeSpan.FromSeconds(10));
+                return new AudioSnapshot(Volatile.Read(ref volume), false);
+            },
+            toggleMute: () => true, listen: (l, _) => { line = l; return pactl; }, now: () => pactl.Now);
+
+        Frame(audio);
+        Volatile.Write(ref volume, 60); // the keyboard's volume keys
+        line!("Event 'change' on sink #52");
+        audio.Snapshot(); // starts the read of that change, which is still running when...
+        Assert.True(audio.Refreshing);
+        Assert.True(audio.ToggleMute()); // ...the phone mutes: its reading drops that read
+        gate.Set();
+        Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.Equal(new AudioSnapshot(20, true), audio.Snapshot()); // the mute's own reading, and the change is read again
+        Assert.True(SpinWait.SpinUntil(() => !audio.Refreshing, TimeSpan.FromSeconds(10)));
+        Assert.Equal(3, Volatile.Read(ref reads));
+        Assert.Equal(60, audio.Snapshot()!.Volume);
+    }
+
+    [Fact]
     public void WhilePactlSubscribeRunsAFailedReadingIsStillRetriedAfter900Ms()
     {
         var pactl = new FakeSubscribe();

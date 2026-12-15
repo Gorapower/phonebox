@@ -204,8 +204,11 @@ public sealed partial class AudioControl : IDisposable
     /// </summary>
     internal AudioSnapshot? KnownReading() { lock (_lock) return _at != 0 ? _cached : null; }
 
-    /// <summary>Takes a known volume as the current reading and drops any read that started before it.</summary>
-    private void Remember(AudioSnapshot s) { lock (_lock) { _cached = s; _at = _now(); _gen++; } }
+    /// <summary>
+    /// Takes a known volume as the current reading and drops any read that started before it. A dropped read may have
+    /// been the one for a change pactl subscribe reported, so the next frame reads again.
+    /// </summary>
+    private void Remember(AudioSnapshot s) { lock (_lock) { if (_refreshingGen != -1) _changed = true; _cached = s; _at = _now(); _gen++; } }
 
     public bool Step(int delta) => Current() is { } s && SetVolume(s.Volume + delta);
 
