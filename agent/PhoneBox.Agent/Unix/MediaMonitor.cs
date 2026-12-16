@@ -1101,7 +1101,8 @@ public sealed class MediaMonitor : BackgroundService
 
     /// <summary>
     /// /proc/PID/root of the process that owns the player's MPRIS bus name, as the bus itself reports it (a name such as
-    /// "chromium.instance1234" is the player's own choice). Null when that can't be read.
+    /// "chromium.instance1234" is the player's own choice). Null when that can't be read; when a later lookup fails, the
+    /// previous root while it is still there.
     /// </summary>
     private string? PlayerRoot(string player)
     {
@@ -1110,8 +1111,10 @@ public sealed class MediaMonitor : BackgroundService
         {
             var reply = Sh.Run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                 "GetConnectionUnixProcessID", "s", "org.mpris.MediaPlayer2." + player)?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            // a lookup that failed (busctl failed or timed out) keeps the player's root while that process is still there
+            var kept = _playerRoot.Player == player && _playerRoot.Root is { } old && Directory.Exists(old) ? old : null;
             _playerRoot = (player, reply is ["u", var pid] && int.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
-                ? $"/proc/{id}/root" : null, Environment.TickCount64);
+                ? $"/proc/{id}/root" : kept, Environment.TickCount64);
         }
         return _playerRoot.Root;
     }
