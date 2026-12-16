@@ -1095,8 +1095,8 @@ public sealed class MediaMonitor : BackgroundService
         return File.Exists(root + path) ? "file://" + root + uri.AbsolutePath : url;
     }
 
-    /// <summary>The player whose root was last looked up, that root, and when (TickCount64), so D-Bus is asked once per
-    /// player, and again at most once a minute while it gives no root that is there.</summary>
+    /// <summary>The player whose root was last looked up, that root, and when (TickCount64), so D-Bus is asked at most once
+    /// a minute per player.</summary>
     private (string Player, string? Root, long At) _playerRoot = ("", null, 0);
 
     /// <summary>
@@ -1105,9 +1105,8 @@ public sealed class MediaMonitor : BackgroundService
     /// </summary>
     private string? PlayerRoot(string player)
     {
-        // a failed lookup, or a player that restarted under the same name, is looked up again
-        if (_playerRoot.Player != player
-            || (_playerRoot.Root is not { } known || !Directory.Exists(known)) && Environment.TickCount64 - _playerRoot.At >= 60_000)
+        // looked up again a minute later: the lookup failed, the player restarted, or its name went to another process
+        if (_playerRoot.Player != player || Environment.TickCount64 - _playerRoot.At >= 60_000)
         {
             var reply = Sh.Run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                 "GetConnectionUnixProcessID", "s", "org.mpris.MediaPlayer2." + player)?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
