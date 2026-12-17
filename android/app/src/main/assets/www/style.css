@@ -553,13 +553,15 @@ body.night #navCard, body.night #navChip { display: none; }
 .m-app { display: flex; align-items: center; gap: 5px; font-size: clamp(9px, 4.5cqh, 13px); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--ambient)); font-weight: 600; }
 .m-head-actions { position: absolute; top: clamp(6px, 3cqh, 12px); right: clamp(8px, 2.5cqw, 14px); z-index: 2; display: inline-flex; align-items: center; gap: 6px; }
 [dir="rtl"] .m-head-actions { right: auto; left: clamp(8px, 2.5cqw, 14px); }
-.m-phone-players { display: inline-flex; align-items: center; gap: 4px; padding: 2px 3px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(var(--ambient), .28); }
+.m-phone-players { display: inline-flex; align-items: center; gap: 4px; padding: 2px 3px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(var(--ambient), .28); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .m-phone-players[hidden] { display: none; }
-.m-pbtn { position: relative; width: 24px; height: 24px; padding: 0; border-radius: 999px; border: 1.5px solid transparent; background: rgba(255,255,255,.08); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: .55; transition: opacity .15s, border-color .15s, transform .12s; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.m-phone-players.reordering { touch-action: none; border-color: rgba(var(--ambient), .7); background: rgba(255,255,255,.12); }
+.m-pbtn { position: relative; width: 24px; height: 24px; padding: 0; border-radius: 999px; border: 1.5px solid transparent; background: rgba(255,255,255,.08); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: .55; transition: opacity .15s, border-color .15s, transform .12s; overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .m-pbtn:active { transform: scale(.92); }
 .m-pbtn.active { opacity: 1; border-color: rgb(var(--ambient)); box-shadow: 0 0 0 1px rgba(var(--ambient), .35); }
+.m-pbtn.dragging { opacity: 1; transform: scale(1.18); z-index: 2; border-color: rgb(var(--ambient)); box-shadow: 0 3px 10px rgba(0,0,0,.5); cursor: grabbing; }
 .m-pbtn.playing::after { content: ''; position: absolute; right: 1px; bottom: 1px; width: 6px; height: 6px; border-radius: 999px; background: rgb(var(--ambient)); box-shadow: 0 0 0 1px rgba(0,0,0,.65); }
-.m-pbtn-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 999px; }
+.m-pbtn-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 999px; pointer-events: none; -webkit-user-drag: none; }
 .m-pbtn-txt { font-size: 11px; font-weight: 700; line-height: 1; }
 .art-wrap.art-openable { cursor: pointer; }
 .m-swap { display: inline-flex; font-size: 12px; padding: 2px; gap: 2px; border: 1px solid rgba(var(--ambient), .45); border-radius: 999px; background: rgba(255,255,255,.06); color: rgb(var(--ambient)); cursor: pointer; }
@@ -619,6 +621,7 @@ body.night #navCard, body.night #navChip { display: none; }
 .m-skip { flex: 0 0 auto; min-width: 44px; padding: 4px 8px; border-radius: 999px; border: 1px solid #ffffff20; background: #ffffff0d; color: inherit; font: inherit; font-size: 11px; cursor: pointer; touch-action: manipulation; }
 .m-skip:active { background: var(--accent,#60a5fa); color: #111827; }
 .m-skip:disabled { opacity: .35; cursor: default; }
+.m-lyric { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vol-slide .volr { pointer-events: none; }
 .vol-guard { position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; touch-action: pan-x pan-y; cursor: pointer; }
 .volume-unavailable .vol-guard { pointer-events: none; }
@@ -635,7 +638,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 .offline-msg b { font-size: 15px; color: var(--text); font-weight: 600; }
 body.offline .offline-msg { display: flex; }
 body.offline .w-media.phone-song .offline-msg { display: none; }
-@container (max-height: 150px) { .w-media .m-progress { display: none; } .w-media .m-skips { display: none; } }
+@container (max-height: 150px) { .w-media .m-progress { display: none; } .w-media .m-skips { display: none; } .w-media .m-lyric { display: none; } }
 @container (max-height: 110px) { .w-media .m-top { display: none; } .w-media { justify-content: center; } }
 /* These widths are the widget's content box, so its inner padding counts against them. The transport buttons take
    150px and the volume row 68px plus the slider: a narrow widget drops the number first and keeps a 32px slider (#858). */
@@ -661,6 +664,8 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .t-val small { font-size: clamp(10px, 14cqh, 15px); color: var(--muted); margin-left: 2px; }
 .t-sub { position: relative; font-size: clamp(9.5px, 13cqh, 13px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-height: 60px) { .w-stat .t-sub { display: none; } }
+.stat-named .t-label { overflow: hidden; text-overflow: ellipsis; }
+@container (max-height: 74px) { .w-stat .t-sub2 { display: none; } }
 @container (max-height: 60px) {
   /* The RAM capacity line is the only place that shows the amount used. */
   .stat-ram :is(.t-label, .t-val) { display: inline-block; line-height: 1; }
@@ -722,6 +727,11 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 /* ---------- AI quotas ---------- */
 .w-quotas { background: none; border: 0; }
 .q-grid { height: 100%; display: flex; gap: 10px; }
+/* The List layout: every card in one list that scrolls. The cards keep their own height, so the rings inside them are
+   drawn by the card and not by the widget, and the list grows instead of turning pages. */
+.q-list { height: 100%; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; touch-action: pan-x pan-y; }
+.q-list > .q-card { flex: 0 0 auto; height: 200px; }
+.q-list > .q-card.q-card-compact { height: 262px; }
 .q-card {
   position: relative; display: flex; flex-direction: column; padding: 10px 14px; min-width: 0; min-height: 0; overflow: hidden;
   border: 1px solid var(--line); border-radius: 18px;
@@ -995,9 +1005,23 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
   }
   .key.toggle, .key.k-cover { border: 1px solid rgba(255, 255, 255, .14); }
   .key.toggle:not(.k-cover) { background: rgba(255, 255, 255, .05); }
+  .key.k-tile:not(.toggle)::before { display: none; }
 }
 .key .k-icon { font-size: clamp(16px, 7cqmin, 30px); line-height: 1; }
 .key .k-icon.k-icon-img img { display: block; width: 24px; height: 24px; width: clamp(16px, 7cqmin, 30px); height: clamp(16px, 7cqmin, 30px); object-fit: contain; border-radius: 6px; }
+/* Icon style "tile" (settings > Shortcuts > Icon style): the key's line icon on a rounded tile in the key's colour. The
+   tile is as big as the icon box (em), the glyph takes 58% of it; the key itself goes neutral so the colour is on the tile
+   only. Sized keys (k-isz-*) and Big buttons set .k-icon's font-size later and so size the tile. --k-fg is white or near
+   black, whichever reads on the colour (PhoneBoxTileFg). No per-frame work: a gradient and a shadow. */
+.key.k-tile { background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02)); border-color: rgba(255, 255, 255, .1); }
+.key.k-tile .k-icon { font-size: 28px; font-size: clamp(26px, 11cqmin, 44px); }
+.k-tilebg {
+  display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; border-radius: 28%;
+  background: var(--k); color: var(--k-fg, #fff);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--k) 86%, #fff), color-mix(in srgb, var(--k) 78%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 3px rgba(0, 0, 0, .35);
+}
+.k-tilebg .ico { width: 58%; height: 58%; margin: 0; vertical-align: 0; }
 .key .k-label { font-size: clamp(10px, 3.6cqmin, 14px); font-weight: 500; color: #e5e9ef; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-button .key .k-icon { font-size: min(40cqh, 30cqw); }
 .w-button .key .k-icon.k-icon-img img { width: 40px; height: 40px; width: min(40cqh, 30cqw); height: min(40cqh, 30cqw); }
@@ -1211,6 +1235,9 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .ib-h b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ib-h span { font-size: 10.5px; color: var(--dim); white-space: nowrap; }
 .ib-t { font-size: 11.5px; color: var(--muted); }
+/* the small picture a computer notification came with (an app's icon or the sender's photo) */
+.n-pic { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; vertical-align: -3px; margin-inline-end: 6px; }
+.n-pic.toast-pic { width: 20px; height: 20px; border-radius: 5px; vertical-align: -5px; }
 
 /* ---------- analog clock ---------- */
 .w-analog { display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -2294,6 +2321,10 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 #apProject { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; font-weight: 650; }
 #apCwd { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--muted); font: 11.5px/1.3 "Roboto Mono", monospace; white-space: normal; overflow-wrap: anywhere; }
 #apCwd:empty { display: none; }
+/* a card from Claude Code on another machine */
+.ap-remote[hidden] { display: none; }
+.ap-remote { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px;
+  color: #93c5fd; background: rgba(96, 165, 250, .14); border: 1px solid rgba(96, 165, 250, .35); }
 .ap-count:empty { display: none; }
 .ap-count { margin-inline-start: auto; font-size: 12px; padding: 2px 8px; border-radius: 8px; background: rgba(255, 255, 255, .08); }
 .ap-tool { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
@@ -2851,6 +2882,91 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .ly-credit { position: absolute; right: 10px; top: 9px; font-size: 9px; letter-spacing: .1em; color: var(--dim); }
 [dir="rtl"] .ly-credit { right: auto; left: 10px; }
 
+/* games widget: live FPS and play time pushed by the Games Tab collector (see GUIDE) */
+.w-games { padding: 9px 12px; display: flex; flex-direction: column; overflow: hidden; }
+.gm-root { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
+.gm-tabs { display: none; gap: 6px; }
+.gm-tab, .gm-chip, .gm-game-chip, .gm-back { color: inherit; background: #ffffff0d; border: 1px solid #ffffff20; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; touch-action: manipulation; }
+.gm-tab.on, .gm-chip.on, .gm-game-chip.on { border-color: var(--accent); background: #60a5fa25; }
+.gm-picker { display: flex; gap: 6px; flex-wrap: wrap; flex: none; }
+.gm-picker[hidden] { display: none; }
+.gm-body { flex: 1; min-height: 0; display: flex; gap: 14px; }
+.gm-col { min-width: 0; display: flex; flex-direction: column; gap: 5px; min-height: 0; }
+.gm-id { width: 152px; flex: none; }
+.gm-fpscol { flex: 1; min-width: 170px; }
+.gm-totals { width: 196px; flex: none; }
+.gm-sys { width: 172px; flex: none; gap: 10px; overflow-y: auto; scrollbar-width: none; }
+.gm-sys::-webkit-scrollbar { display: none; }
+.gm-lbl { font-size: 10px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+.gm-accent { color: var(--accent); }
+.gm-warn { color: #fbbf24; font-size: 12px; }
+.gm-name { font-size: clamp(14px, 5.5cqh, 20px); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.gm-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.gm-tag { font-size: 10px; padding: 1px 6px; border-radius: 6px; background: #ffffff14; color: var(--muted); }
+.gm-tag-bg { color: #fbbf24; }
+.gm-cover { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #ffffff10; display: flex; align-items: center; justify-content: center; flex: none; }
+.gm-art { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .3s; }
+.gm-cover.has-art .gm-art, .gm-thumb .gm-art { opacity: 1; }
+.gm-initials { font-weight: 800; opacity: .45; }
+.gm-timer { font-size: clamp(22px, 8cqh, 34px); font-weight: 700; line-height: 1; }
+.gm-sub { font-size: 12px; color: var(--muted); }
+.gm-sub b { color: var(--text); font-weight: 700; }
+.gm-fpsbox { display: flex; align-items: baseline; gap: 6px; }
+.gm-fps { font-size: clamp(44px, 17cqh, 84px); font-weight: 800; line-height: .95; }
+.gm-fps.good { color: #4ade80; }
+.gm-fps.mid { color: #fbbf24; }
+.gm-fps.bad { color: #f87171; }
+.gm-fps-unit { font-size: 13px; color: var(--muted); font-weight: 700; }
+.gm-ft { margin-inline-start: auto; }
+.gm-kpis { display: flex; gap: 7px; }
+.gm-kpi { flex: 1; background: #ffffff08; border-radius: 8px; padding: 5px 4px; text-align: center; min-width: 0; }
+.gm-kpi-value { font-size: clamp(15px, 6cqh, 22px); font-weight: 800; line-height: 1.1; }
+.gm-kpi-value.good { color: #4ade80; }
+.gm-kpi-value.mid { color: #fbbf24; }
+.gm-kpi-value.bad { color: #f87171; }
+.gm-kpi-label { font-size: 9px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.gm-chart { flex: 1; min-height: 52px; display: flex; flex-direction: column; gap: 2px; position: relative; }
+.gm-canvas { flex: 1; width: 100%; min-height: 0; }
+.gm-meter { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+.gm-meter-label { flex: none; width: 42px; color: var(--muted); }
+.gm-meter .track { flex: 1; order: 2; }
+.gm-meter-value { order: 3; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gm-sys-group { display: flex; flex-direction: column; gap: 3px; }
+.gm-totals-head { display: flex; gap: 6px; flex: none; }
+.gm-trows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 3px; }
+.gm-trows::-webkit-scrollbar { display: none; }
+.gm-trow { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; color: inherit; background: transparent; border: 0; border-radius: 8px; padding: 4px; font: inherit; cursor: pointer; touch-action: manipulation; }
+.gm-trow:active { background: #ffffff10; }
+.gm-thumb { position: relative; width: 36px; height: 36px; border-radius: 7px; overflow: hidden; background: #ffffff10; display: flex; align-items: center; justify-content: center; flex: none; font-size: 12px; }
+.gm-trow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gm-trow-name { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-trow-bar { display: block; height: 4px; border-radius: 2px; background: #ffffff12; overflow: hidden; }
+.gm-trow-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.gm-trow-meta { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.gm-trow-time { font-size: 12.5px; font-weight: 700; }
+.gm-trow-avg { font-size: 10.5px; color: var(--muted); }
+.gm-sessions { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.gm-sessions::-webkit-scrollbar { display: none; }
+.gm-session-row { display: flex; gap: 10px; width: 100%; font-size: 12.5px; padding: 3px 4px; border-radius: 6px; background: #ffffff07; }
+.gm-session-when { color: var(--muted); flex: 1; }
+.gm-session-len { font-weight: 700; }
+.gm-session-fps { color: var(--muted); }
+.gm-idle { margin: auto; text-align: center; color: var(--muted); font-size: 13px; }
+.gm-today { font-size: clamp(28px, 10cqh, 44px); font-weight: 800; line-height: 1; }
+.gm-note { margin: auto; max-width: 340px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.gm-note code { color: var(--text); }
+@container (max-height: 150px) { .w-games .gm-chart, .w-games .gm-sys, .w-games .gm-totals { display: none; } }
+@container (max-width: 740px) {
+  .w-games .gm-tabs { display: flex; }
+  .w-games .gm-body { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .w-games .gm-col { width: auto; flex: none; }
+  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys { display: none; }
+  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol { display: flex; }
+  .w-games .gm-root[data-tab="totals"] .gm-totals { display: flex; flex: 1; }
+  .w-games .gm-root[data-tab="pc"] .gm-sys { display: flex; flex: 1; }
+  .w-games .gm-cover { width: 132px; }
+}
+
 /* llama-swap widget: the local LLM router's loaded models, the requests in flight, and usage */
 .w-llama-swap { padding: 10px 12px; display: flex; flex-direction: column; }
 .ls-list { flex: 1; min-height: 0; display: grid; gap: 7px; overflow-y: auto; align-content: start; padding: 2px 0; }
@@ -3007,6 +3123,8 @@ body[data-theme="white"] :is(.w-batteries, .w-steam, .w-steam-library, .w-ha, .w
   color: var(--muted);
 }
 body[data-theme="white"] :is(.fc-r, .dcf-call.on) { color: var(--info); }
+/* the Remote badge on a white card: the pale blue of the dark themes is too faint there */
+body[data-theme="white"] .ap-remote { color: var(--info); background: rgba(36, 92, 152, .08); border-color: rgba(36, 92, 152, .45); }
 body[data-theme="white"] :is(.ap-btn.always, .dk-btn.go, .w-countdown.past .cd-v, .w-checklist.all .w-sub,
   .gh-pr .ci.SUCCESS, .gh-pr .rv.APPROVED, .q-left, .q-pace.calm) { color: var(--ok); }
 body[data-theme="white"] :is(.gh-pr .ci.FAILURE, .gh-pr .ci.ERROR, .gh-pr .rv.CHANGES_REQUESTED,
@@ -3210,3 +3328,20 @@ body[data-theme="white"] :is(.hm-chip.done b, .hm-column.hm-done .hm-column-name
 #browserPair button { margin-top: 8px; font: inherit; font-weight: 600; padding: 12px; border-radius: 10px; border: 0; background: #3b82f6; color: #fff; }
 #browserPair button:disabled { opacity: .6; }
 #browserPair .bp-status { min-height: 1.4em; margin: 4px 0 0; color: #f87171; }
+
+/* WorkBuddy history fold-out in the sessions widget: a compact list of the chats that ended while the user was
+   away. Reuses the .sess row look; the wrappers only add the toggle and a scrollable body. */
+.wb-history { margin-top: 8px; border-top: 1px solid var(--line); }
+.wb-history[hidden] { display: none; }
+.wb-history-toggle, .wb-history-more {
+  display: block; width: 100%; padding: 8px 10px; border: 0; background: transparent;
+  color: var(--muted); font: inherit; font-size: 11px; text-align: left; cursor: pointer; letter-spacing: .02em;
+}
+.wb-history-toggle::after { content: ' ▾'; float: right; }
+.wb-history.open .wb-history-toggle::after { content: ' ▴'; }
+/* The fold shares the widget's height with the live .s-list above it. Cap it and let it scroll so a 20-row
+   page (and its "Load more" button) stays reachable without squeezing the session list to nothing (#1693). */
+.wb-history-body { padding: 0 2px 6px; max-height: 34cqh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.wb-history-body[hidden] { display: none; }
+.wb-hist-row { padding: 6px 8px; margin: 3px 0; border-radius: 6px; background: var(--inset, rgba(127,127,127,.08)); }
+.wb-history-more { color: var(--accent, #d97757); text-align: center; }

@@ -27,7 +27,8 @@
   // chat's title on the phone (without it only the folder name is shown and no title is read); "shareConversation" lets the phone
   // open a session's recent messages and steps (nothing is read from a chat file and nothing is sent). Windows: "watchWsl" also shows the sessions
   // of Claude Code inside the running WSL distros, and uses its sign-in there for the quota when Windows has none (off by default).
-  "claude": { "shareSessionTitles": false, "shareConversation": false, "replyOnStop": false, "answerQuestions": false, "typedAnswers": false, "codexQuestions": false, "codexTypedAnswers": false, "watchWsl": false, "extraCredentialDirs": [] },
+  // "remoteHooks" takes the hooks of Claude Code on other machines over the Wi-Fi port, each with its own key from "remoteMachines" (off by default; set up in Settings).
+  "claude": { "shareSessionTitles": false, "shareConversation": false, "replyOnStop": false, "answerQuestions": false, "typedAnswers": false, "codexQuestions": false, "codexTypedAnswers": false, "watchWsl": false, "extraCredentialDirs": [], "remoteHooks": false, "remoteMachines": [] },
 
   // Phone bridge (macOS): all off, because they move what you copy and the text of your messages between this computer and the
   // paired phone; the PhoneBox app has its own switch too, and both must be on. "clipboard" shares copied text both ways;
@@ -63,14 +64,16 @@
   "hermes": { "sessions": false, "shareSessionTitles": false, "office": false, "shareTaskTitles": false, "taskLimit": 24 },
   // Cline sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's own title
   "cline": { "sessions": false, "shareSessionTitles": false },
+  // Kiro sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's title, "shareConversation" lets the phone open its recent messages
+  "kiro": { "sessions": false, "shareSessionTitles": false, "shareConversation": false },
   // Live Codex quotas read through the Codex CLI (off by default; Settings › General › AI quotas & CodexBar)
   "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false, "extraCodexHomes": [] },
   // llama-swap (the local LLM router) stats on the phone: its address (empty = off) and the poll interval in seconds
   "llamaSwap": { "url": "", "refreshSeconds": 60 },
-  // Corsair headsets, mice and keyboards, and AULA / AJAZZ wireless keyboards on their 2.4 GHz dongle, on the
-  // Device batteries widget (Windows; off by default): the agent asks their USB receiver, cable or dongle for the
-  // battery level. Settings › General › Device batteries
-  "batteries": { "corsair": false, "sonix": false },
+  // Corsair headsets, mice and keyboards, AULA / AJAZZ wireless keyboards on their 2.4 GHz dongle and Logitech
+  // mice, keyboards and headsets on the Device batteries widget (Windows; off by default): the agent asks their
+  // USB receiver, cable or dongle for the battery level. Settings > General > Device batteries
+  "batteries": { "corsair": false, "sonix": false, "logitech": false },
   // OpenCode permission prompts on the phone: Allow (once or always) and Deny, read from OpenCode's
   // background service on 127.0.0.1. Off by default: set "phoneApprovals": true (or Settings › General) to let
   // the phone answer. "shareSessionTitles" puts the session titles on the phone too.
@@ -84,9 +87,10 @@
   // "full" expands every step under the row (needs showProgress; the names need shareSessionTitles too). "alwaysAllow" (off)
   // offers Always allow on a read-only request's approval card and remembers it per workspace and tool in
   // ~/.workbuddy/phonebox-always.json; while it is off nothing remembered is applied and nothing new is remembered
-  // "showUsage" puts what the model calls cost on the phone: today's and this month's tokens and credit, plus
-  // the busiest models, read from the usage transcripts (aggregates only). Off by default: spending is yours
-  // alone, and while it (or "sessions") is off that file is not read at all
+  // "showUsage" puts what the model calls cost on the phone: today's, this month's and all-time tokens and
+  // credit, plus the busiest models, read from one task's own transcript (numbers and model names only). Off by
+  // default: spending is yours alone. Task-usage transcript reads need both this and "sessions" on; while
+  // either is off those reads stop, but session discovery may still read transcript tails while "sessions" is on.
   "workBuddy": { "sessions": false, "showProgress": false, "shareSessionTitles": false, "showUsage": false, "phoneApprovals": false, "answerElicitations": false, "onlyWhenAway": false, "timeoutSec": 90, "alwaysAllow": false, "alwaysCountdownSec": 10, "progressDetail": "off" },
   // App console widget (Windows): keys and dial bindings per app, matched by the focused window's process name.
   // "gameMode" (off) sends the keys as hardware scan codes, for games that ignore ordinary key events (#1647)
@@ -105,6 +109,10 @@
   // Z.ai (GLM Coding Plan) quotas: paste an API key (z.ai) in Settings › General › AI quotas & CodexBar, write-only there;
   // without one the agent uses the ZAI_API_KEY environment variable
   "zai": { "apiKey": null },
+  // The other accounts of the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token Plan): each one
+  // gets a card of its own on the AI quotas widget, next to the card of the provider's own key. The keys are
+  // write-only in Settings, like the keys above.
+  "quotaAccounts": [],
   // MiniMax Token Plan quotas: paste a subscription key in Settings › General › AI quotas & CodexBar, write-only there;
   // without one the agent uses the MINIMAX_API_KEY environment variable (MINIMAX_CN_API_KEY for the China site)
   "minimax": { "apiKey": null },
